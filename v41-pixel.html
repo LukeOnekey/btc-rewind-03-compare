@@ -732,7 +732,7 @@ function resize() {
   if (Q.has('vw')) { VW = +Q.get('vw'); VH = +Q.get('vh'); }      // test harness: fixed virtual size
   MOBILE = VW < 700; GAP = MOBILE ? 0.22 : 0.228;   // phones ran ~45% vs desktop ~36% for the human bot; this brings them level
   cv.width = VW * DPR; cv.height = VH * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (pcv) { PS = Math.max(2, Math.ceil(VW / (+Q.get('pxw') || 300))); pcv.width = Math.ceil(VW / PS); pcv.height = Math.ceil(VH / PS); PS2 = Math.max(1, Math.round(PS / 2)); pcv2.width = Math.ceil(VW / PS2); pcv2.height = Math.ceil(VH / PS2); }
+  if (pcv) { PS = Math.max(2, Math.ceil(VW / (+Q.get('pxw') || 640))); pcv.width = Math.ceil(VW / PS); pcv.height = Math.ceil(VH / PS); PS2 = Math.max(1, PS - 1); pcv2.width = Math.ceil(VW / PS2); pcv2.height = Math.ceil(VH / PS2); }
   PXW = MOBILE ? 18 : 24;
   PX = Math.round(VW * (MOBILE ? 0.2 : 0.3));   // phones: rider further left, more road ahead on a narrow screen
   VOL_BOT = VH - 44; VOL_TOP = VOL_BOT - (MOBILE ? 44 : Math.round(Math.max(46, Math.min(90, VH * 0.11))));   // phones: thinner volume band, taller corridor
