@@ -717,7 +717,9 @@ let ctx = MAIN;
 // whole-number scale; text drawn during the world pass is queued and drawn crisp afterwards, and the HUD stays crisp.
 // Gameplay, physics and layout are untouched: only how the world is rasterised changes.
 const PIXEL = Q.has('pixel') ? Q.get('pixel') !== '0' : !!window.PIXEL;
-const pcv = PIXEL ? document.createElement('canvas') : null, PCTX = pcv ? pcv.getContext('2d') : null;
+const pcv = PIXEL ? document.createElement('canvas') : null, PCTX = pcv ? pcv.getContext('2d', { willReadFrequently: true }) : null;
+const pcv2 = PIXEL ? document.createElement('canvas') : null, PCTX2 = pcv2 ? pcv2.getContext('2d', { willReadFrequently: true }) : null;   // the rider: finer pixels so a face still reads
+let PS2 = 2, PLAYER_LATE = false, SHK = [0, 0];
 let PS = 3; const TXT = [];
 if (PCTX) for (const fn of ['fillText', 'strokeText']) PCTX[fn] = function (t, x, y, mw) {
   TXT.push({ fn, t, x, y, mw, m: this.getTransform(), font: this.font, fs: this.fillStyle, ss: this.strokeStyle, lw: this.lineWidth, lj: this.lineJoin, al: this.textAlign, bl: this.textBaseline, ga: this.globalAlpha });
@@ -730,7 +732,7 @@ function resize() {
   if (Q.has('vw')) { VW = +Q.get('vw'); VH = +Q.get('vh'); }      // test harness: fixed virtual size
   MOBILE = VW < 700; GAP = MOBILE ? 0.22 : 0.228;   // phones ran ~45% vs desktop ~36% for the human bot; this brings them level
   cv.width = VW * DPR; cv.height = VH * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (pcv) { PS = Math.max(2, Math.round(VW / 440)); pcv.width = Math.ceil(VW / PS); pcv.height = Math.ceil(VH / PS); }
+  if (pcv) { PS = Math.max(2, Math.ceil(VW / (+Q.get('pxw') || 300))); pcv.width = Math.ceil(VW / PS); pcv.height = Math.ceil(VH / PS); PS2 = Math.max(1, Math.round(PS / 2)); pcv2.width = Math.ceil(VW / PS2); pcv2.height = Math.ceil(VH / PS2); }
   PXW = MOBILE ? 18 : 24;
   PX = Math.round(VW * (MOBILE ? 0.2 : 0.3));   // phones: rider further left, more road ahead on a narrow screen
   VOL_BOT = VH - 44; VOL_TOP = VOL_BOT - (MOBILE ? 44 : Math.round(Math.max(46, Math.min(90, VH * 0.11))));   // phones: thinner volume band, taller corridor
@@ -1229,10 +1231,15 @@ function render() {
     TXT.length = 0; ctx = PCTX;
     PCTX.setTransform(1 / PS, 0, 0, 1 / PS, 0, 0); PCTX.imageSmoothingEnabled = true; PCTX.globalAlpha = 1; PCTX.globalCompositeOperation = 'source-over';
     PCTX.clearRect(0, 0, VW, VH);
-    renderWorld();
+    PLAYER_LATE = true; renderWorld(); PLAYER_LATE = false;
+    posterize(PCTX, pcv.width, pcv.height);
+    ctx = PCTX2;                         // the rider on its own finer pixel layer, over the world
+    PCTX2.setTransform(1 / PS2, 0, 0, 1 / PS2, 0, 0); PCTX2.clearRect(0, 0, VW, VH); PCTX2.translate(SHK[0], SHK[1]); drawPlayer();
+    posterize(PCTX2, pcv2.width, pcv2.height, true);
     ctx = MAIN;
     MAIN.save(); MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.imageSmoothingEnabled = false;
-    MAIN.drawImage(pcv, 0, 0, pcv.width, pcv.height, 0, 0, pcv.width * PS * DPR, pcv.height * PS * DPR); MAIN.restore();
+    MAIN.drawImage(pcv, 0, 0, pcv.width, pcv.height, 0, 0, pcv.width * PS * DPR, pcv.height * PS * DPR);
+    MAIN.drawImage(pcv2, 0, 0, pcv2.width, pcv2.height, 0, 0, pcv2.width * PS2 * DPR, pcv2.height * PS2 * DPR); MAIN.restore();
     for (const q of TXT) {               // the queued labels, crisp, at their place in css px
       const m = q.m; MAIN.save(); MAIN.setTransform(m.a * PS * DPR, m.b * PS * DPR, m.c * PS * DPR, m.d * PS * DPR, m.e * PS * DPR, m.f * PS * DPR);
       MAIN.font = q.font; MAIN.fillStyle = q.fs; MAIN.strokeStyle = q.ss; MAIN.lineWidth = q.lw; MAIN.lineJoin = q.lj; MAIN.textAlign = q.al; MAIN.textBaseline = q.bl; MAIN.globalAlpha = q.ga;
@@ -1241,15 +1248,58 @@ function render() {
   } else renderWorld();
   renderOverlay();
 }
+// pixel-art colour: in an era with its new art, every pixel of the world snapped to a limited palette, the era's own 12 colours (ref/eras-bible.md)
+// plus the game's accents (candles, coins, lights, skin), through a 32k-entry lookup built once per era. No dither:
+// gradients become flat bands and clusters, the way pixel art is painted.
+const ERA_PAL = [
+  '#080607 #181415 #1e201f #2f2728 #402f2d #57352c #3d4c4f #5b5352 #7e5542 #85746a #ab8f7a #daba89',
+  '#170e0c #291d1d #312e33 #443742 #583c3e #853c32 #4c547c #80585c #70678f #9f6872 #b6756f #dfa06b',
+  '#0f1825 #172d47 #233d5d #32547b #6c6e7e #4b404e #675860 #b3a696 #030203 #392a30 #ff9613 #e5484d',
+  '#130a0d #30334e #443855 #5d3b56 #863e58 #4b5687 #6a5787 #985a75 #7c6c9a #ba7180 #ca8b86 #edbe98',
+  '#1a181c #393d44 #5c413c #575e6c #845f4b #5977a1 #7a7f95 #ab7d5b #8491a7 #88abc4 #d2a57a #ebd4b0',
+  '#0d1422 #142d4e #19375e #213c63 #2a3d60 #4e383d #2f5385 #3d6197 #63607c #607aae #7991c5 #b3b8cd',
+  '#1d262a #4e4b4d #457ebc #77747d #b37f66 #5a9de2 #7fa5d4 #c6a18f #89b7e8 #9fc9ef #e8c8ae #f7ecd3',
+];
+const PAL_ACC = '#1fb06f #0f7a4a #e5484d #9e2a30 #ffd84a #c08a1a #fff3d6 #ffffff #ffb86b #ff7a2a #f2c49a #b07850 #5a3420 #101018 #2a2a3a #ff6aa0 #c8d4e4 #e8eef8 #9fb4d0 #3a2a20';
+const PAL_LUT = [];
+function palLut(i) {
+  if (PAL_LUT[i]) return PAL_LUT[i];
+  if (i === 'soft') {                    // an era still on the old art: keep its colours, only flatten them to 5 bits a channel
+    const lut = new Uint32Array(32768);
+    for (let k = 0; k < 32768; k++) { const r = ((k >> 10) & 31) * 8.23 | 0, g = ((k >> 5) & 31) * 8.23 | 0, b = (k & 31) * 8.23 | 0; lut[k] = 0xff000000 | (b << 16) | (g << 8) | r; }
+    return (PAL_LUT[i] = lut);
+  }
+  const src = ERA_PAL[i];
+  const cols = (src + ' ' + PAL_ACC).split(' ').map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+  // in-between tones (each pair of neighbours in the era ramp, mixed half way) keep dark night scenes from crushing
+  const base = cols.slice(0, 12); for (let a = 0; a < base.length; a++) for (let b = a + 1; b < base.length; b++) { const A = base[a], B = base[b]; if (Math.abs(A[0] + A[1] + A[2] - B[0] - B[1] - B[2]) < 120) cols.push([(A[0] + B[0]) >> 1, (A[1] + B[1]) >> 1, (A[2] + B[2]) >> 1]); }
+  const lut = new Uint32Array(32768);
+  for (let k = 0; k < 32768; k++) {
+    const r = ((k >> 10) & 31) * 8 + 4, g = ((k >> 5) & 31) * 8 + 4, b = (k & 31) * 8 + 4;
+    let best = 0, bd = 1e9;
+    for (let c = 0; c < cols.length; c++) { const C = cols[c], rm = (r + C[0]) / 2, dr = r - C[0], dg = g - C[1], db = b - C[2]; const dd = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db; if (dd < bd) { bd = dd; best = c; } }
+    const C = cols[best]; lut[k] = 0xff000000 | (C[2] << 16) | (C[1] << 8) | C[0];
+  }
+  return (PAL_LUT[i] = lut);
+}
+function posterize(g, w, h, keepAlpha) {
+  const im = g.getImageData(0, 0, w, h), d32 = new Uint32Array(im.data.buffer), ci = chapterIndex(G.s), lut = palLut(eraArt(ci) ? ci : 'soft');
+  for (let i = 0; i < d32.length; i++) {
+    const v = d32[i];
+    if (keepAlpha) { const a = v >>> 24; if (a < 110) { d32[i] = 0; continue; } }   // a sprite layer: hard edge, no half-transparent fringe
+    d32[i] = lut[((v & 0xf8) << 7) | ((v >> 6) & 0x3e0) | ((v >> 19) & 31)];
+  }
+  g.putImageData(im, 0, 0);
+}
 function renderWorld() {
   ctx.save();
-  if (G.shake > 0) ctx.translate(rand(-5, 5) * G.shake, rand(-5, 5) * G.shake);
+  SHK = G.shake > 0 ? [rand(-5, 5) * G.shake, rand(-5, 5) * G.shake] : [0, 0]; ctx.translate(SHK[0], SHK[1]);
   if (LIGHT) { drawSkyDay(); drawSceneryDay(); } else { drawSky(); drawNightEra(); ctx.save(); ctx.translate(0, (G.altPx || 0) * 0.6); drawScenery(); ctx.restore(); drawCloudSea(G.altPx || 0); }
   drawEraBack();
   drawGrid(); drawSigns(); drawVolume();
   const rainy = nightLaneW() > 0.5;   // night eras (03 rain, 06 snow) keep the lit course in both themes
   LIGHT && !rainy ? drawLaneDay() : drawLane(); drawCandles(); drawGridLabels(); drawOrigin(); drawGates(); drawItems(); drawSpikes(); drawClouds(); drawTrader();
-  drawPlayer(); drawTapCue(); drawParts(); LIGHT && !rainy ? drawCourseRope() : drawLaneLights(); drawBubble(); drawCrosshair(); drawEraFront();
+  if (!PLAYER_LATE) drawPlayer(); drawTapCue(); drawParts(); LIGHT && !rainy ? drawCourseRope() : drawLaneLights(); drawBubble(); drawCrosshair(); drawEraFront();
   ctx.restore();
   drawSnow(); if (!LIGHT) drawVignette();
   drawMoves();   // after the night vignette, so the red/green edge glow is not swallowed by it
