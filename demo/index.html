@@ -1929,11 +1929,12 @@ function drawArtBack(i, w) {   // one era's Codex layers, laid out as in the 03 
     ctx.fillStyle = bf; ctx.fillRect(0, t0, VW, VOL_TOP - t0); }
   const fg = ctx.createLinearGradient(0, VH * 0.5, 0, VH * 0.8); fg.addColorStop(0, `rgba(${fog},0)`); fg.addColorStop(0.5, `rgba(${fog},0.28)`); fg.addColorStop(1, `rgba(${fog},0)`);
   ctx.fillStyle = fg; ctx.fillRect(0, VH * 0.5, VW, VH * 0.3);
-  if (ART[f + '/mid']) artStrip(ART[f + '/mid'], 0.3, VOL_TOP + 50, (VOL_TOP + 50) * (MOBILE ? 0.3 : 0.4));
-  const mf = ctx.createLinearGradient(0, VOL_TOP - 160, 0, VOL_TOP); mf.addColorStop(0, `rgba(${fog},0)`); mf.addColorStop(1, `rgba(${fog},0.22)`);   // mist in front of the district keeps it behind the course
-  ctx.fillStyle = mf; ctx.fillRect(0, VOL_TOP - 160, VW, 160);
-  const gr = A.ground || (A.night ? [A.deep, '#08080b'] : [A.haze, A.deep]), wg = ctx.createLinearGradient(0, VOL_TOP, 0, VH); wg.addColorStop(0, gr[0]); wg.addColorStop(1, gr[1]);   // ground under the volume band
+  const gr = A.ground || (A.night ? [A.deep, '#08080b'] : [A.haze, A.deep]), wg = ctx.createLinearGradient(0, VOL_TOP, 0, VH); wg.addColorStop(0, gr[0]); wg.addColorStop(1, gr[1]);   // backdrop only: the district's own street covers it
   ctx.fillStyle = wg; ctx.fillRect(0, VOL_TOP + 6, VW, VH);
+  const mb = VH - (MOBILE ? 64 : 96) * 0.35, sh = mb - (VOL_TOP + 50);   // the district's street runs down behind the foreground fence instead of under a flat ground slab
+  if (ART[f + '/mid']) artStrip(ART[f + '/mid'], 0.3, mb, (VOL_TOP + 50) * (MOBILE ? 0.3 : 0.4));
+  const mf = ctx.createLinearGradient(0, VOL_TOP - 160 + sh, 0, VOL_TOP + sh); mf.addColorStop(0, `rgba(${fog},0)`); mf.addColorStop(1, `rgba(${fog},0.22)`);   // mist in front of the district keeps it behind the course
+  ctx.fillStyle = mf; ctx.fillRect(0, VOL_TOP - 160 + sh, VW, 160);
   if (A.rain) { const off3 = G.s * PXW * 0.3;   // warm reflections on the wet street
     for (let j = 0; j < 26; j++) { const x = ((hash(j + 200) * (VW + 300) + off3) % (VW + 300)) - 150, len = 10 + hash(j + 201) * 30; ctx.fillStyle = `rgba(${GOX.win},${0.12 + hash(j + 202) * 0.2})`; ctx.fillRect(x, VOL_TOP + 10 + hash(j + 203) * 20, 3, len); } }
   riderPocket(A.night ? 0.32 : 0.16);
