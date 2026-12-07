@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC Rewind 03 美术对比</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a team play-test booth, calm and direct
+   IDEA: an arcade cabinet with two cartridges: same level, two ways to make the art
+   PICTURE: the running game itself, large, in a dark bezel
+   COLOUR and TYPE: 03 rain-night palette; deep #0f1825, fog #233d5d, one warm accent #ff9613; Pixelify Sans for the title, Noto Sans SC for text
+   LAYOUT: modest title, cartridge switch, cabinet, then what to look for and how they differ */
+:root{color-scheme:dark;--bg:#0f1825;--panel:#172d47;--fog:#233d5d;--ink:#e9e4dc;--dim:#9fb0c6;--warm:#ff9613;--red:#e5484d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 70% 0%,#1d3554 0%,var(--bg) 60%) fixed;color:var(--ink);font:16px/1.6 "Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,40px) max(4vw,14px) 48px}
+h1{font:600 clamp(30px,4.4vw,48px)/1.05 "Pixelify Sans","Noto Sans SC",sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--dim);margin:0 0 20px;max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.tab{appearance:none;border:2px solid var(--fog);background:#0c1420;color:var(--ink);font:700 16px/1 "Noto Sans SC",sans-serif;padding:12px 18px;min-height:46px;border-radius:10px;cursor:pointer;display:flex;gap:10px;align-items:center}
+.tab small{font-weight:400;color:var(--dim);font-size:13px}
+.tab[aria-selected=true]{border-color:var(--warm);background:#1e2a3c;box-shadow:0 0 0 3px #ff961322}
+.tab:focus-visible,.btn:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+.tag{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;background:var(--fog);font:600 15px/1 "Pixelify Sans",sans-serif}
+.tab[aria-selected=true] .tag{background:var(--warm);color:#1a0e02}
+.sp{flex:1}
+.btn{appearance:none;border:1px solid var(--fog);background:transparent;color:var(--dim);font:14px/1 "Noto Sans SC",sans-serif;padding:10px 14px;min-height:44px;border-radius:8px;cursor:pointer}
+.btn:hover{color:var(--ink);border-color:var(--dim)}
+.cab{background:linear-gradient(#0a111b,#070b12);border:2px solid #1f3350;border-radius:16px;padding:clamp(6px,1.2vw,14px);box-shadow:0 30px 60px -30px #000,inset 0 1px 0 #2b4466}
+.screens{display:grid;gap:10px}
+.screens.both{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.scr{position:relative;aspect-ratio:16/9;background:#05080d;border-radius:8px;overflow:hidden}
+.scr iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.scr .lbl{position:absolute;left:8px;bottom:8px;z-index:2;font:600 13px/1 "Noto Sans SC",sans-serif;background:#000a;padding:6px 8px;border-radius:6px;pointer-events:none}
+.scr[hidden]{display:none}
+.hint{color:var(--dim);font-size:14px;margin:12px 2px 0}
+.hint b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:28px}
+.card{background:#111d2e;border:1px solid #1f3350;border-radius:12px;padding:18px 20px}
+.card h2{font:700 18px/1.3 "Noto Sans SC",sans-serif;margin:0 0 8px;display:flex;gap:10px;align-items:center}
+.card ul{margin:0;padding-left:1.2em}.card li{margin:4px 0}
+.card .good{color:#9be3bf}.card .bad{color:#f2a3a5}
+.look{margin-top:16px}
+.look ol{margin:6px 0 0;padding-left:1.3em;columns:2;column-gap:32px}
+.look li{break-inside:avoid;margin:4px 0}
+.foot{color:var(--dim);font-size:13px;margin-top:22px}
+@media(max-width:900px){.screens.both{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.look ol{columns:1}.sp{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>03 交易所雨夜 · 两种美术做法试玩</h1>
+  <p class="sub">同一段行情（2013–2015），两版都能直接玩。按住空格、鼠标或手指往上喷，松开往下掉；别碰上下两条彩灯边界和红色碎片。</p>
+
+  <div class="bar" role="tablist" aria-label="选择版本">
+    <button class="tab" role="tab" id="t-a" aria-selected="true" data-v="a"><span class="tag">A</span>现在 v41 <small>AI 出图素材</small></button>
+    <button class="tab" role="tab" id="t-b" aria-selected="false" data-v="b"><span class="tag">B</span>pixelcore <small>引擎实时光照</small></button>
+    <span class="sp"></span>
+    <button class="btn" id="both">并排看</button>
+    <button class="btn" id="reload">重开当前</button>
+    <button class="btn" id="full">全屏</button>
+  </div>
+
+  <div class="cab">
+    <div class="screens" id="screens">
+      <div class="scr" id="s-a"><span class="lbl" hidden>A · v41</span><iframe id="f-a" title="A：现在 v41" allow="fullscreen; autoplay"></iframe></div>
+      <div class="scr" id="s-b" hidden><span class="lbl" hidden>B · pixelcore</span><iframe id="f-b" title="B：pixelcore" allow="fullscreen; autoplay"></iframe></div>
+    </div>
+  </div>
+  <p class="hint" id="hint">A 版先点 <b>「从创世区块出发 ▶」</b>开始；B 版点一下画面就开始飞。</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span class="tag">A</span>现在 v41：AI 出图 + Canvas 拼装</h2>
+      <ul>
+        <li class="good">画面像锁定的关键帧：Codex 出的雨夜交易所、金库、天平旗细节都在</li>
+        <li class="good">完整游戏：头像、道具、关卡事件、礼物流程都接好了</li>
+        <li class="bad">光是画死在图里的：彩灯和喷气火焰照不亮任何东西</li>
+        <li class="bad">场景被压在屏幕底部一窄条，中间大半屏是 K 线和航道</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2><span class="tag">B</span>pixelcore：WebGL 引擎实时光照</h2>
+      <ul>
+        <li class="good">光是真的：每个彩灯泡、喷气火焰、红色碎片都会照亮周围的楼和积水</li>
+        <li class="good">像素按整数放大不糊；雨、灯闪会动</li>
+        <li class="bad">楼还是方块、窗是色块；金库门、₿ 招牌等梗还没画出来</li>
+        <li class="bad">约 50 分钟的雏形，只有这一关；要到关键帧的细节，需要为每样东西写形体代码</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card look">
+    <h2>试玩时请留意</h2>
+    <ol>
+      <li>一眼看上去，哪版更像「圣诞夜雨里的交易所」？</li>
+      <li>飞过窗户和彩灯时，光照变化有没有让你觉得更有氛围？</li>
+      <li>K 线、航道和角色，哪版更容易看清、更好躲？</li>
+      <li>手机上两版是否都流畅？</li>
+    </ol>
+  </div>
+
+  <p class="foot">B 版是试验 demo，只含 03 这一段，事件牌为英文像素字。两版的价格都来自 blockchain.info 周 K 线。</p>
+</div>
+<script>
+{
+  const SRC = { a: 'v41.html?theme=night', b: 'px/index.html' };
+  const fr = { a: document.getElementById('f-a'), b: document.getElementById('f-b') };
+  const sc = { a: document.getElementById('s-a'), b: document.getElementById('s-b') };
+  const tabs = [...document.querySelectorAll('.tab')];
+  const box = document.getElementById('screens');
+  let cur = 'a', both = false;
+  const load = (v) => { if (!fr[v].src) fr[v].src = SRC[v]; };
+  const hint = document.getElementById('hint');
+  function show() {
+    for (const v of ['a', 'b']) sc[v].hidden = !(both || v === cur);
+    box.classList.toggle('both', both);
+    document.querySelectorAll('.lbl').forEach((l) => (l.hidden = !both));
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(!both && t.dataset.v === cur)));
+    document.getElementById('both').textContent = both ? '单个看' : '并排看';
+    if (both) { load('a'); load('b'); } else load(cur);
+    const f = both ? null : fr[cur]; if (f) setTimeout(() => { try { f.focus(); } catch (e) {} }, 50);
+    hint.innerHTML = both ? '并排时点哪边就操作哪边。A 版先点 <b>「从创世区块出发 ▶」</b>；B 版点画面开始。' : cur === 'a' ? 'A 版先点 <b>「从创世区块出发 ▶」</b>开始；空格或点击往上喷。' : 'B 版点一下画面就开始飞；按住空格或鼠标往上喷。';
+    try { localStorage.setItem('cmp03', cur); } catch (e) {}
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => { cur = t.dataset.v; both = false; show(); }));
+  document.getElementById('both').addEventListener('click', () => { both = !both; show(); });
+  document.getElementById('reload').addEventListener('click', () => { const v = both ? ['a', 'b'] : [cur]; v.forEach((k) => { fr[k].src = SRC[k] + (SRC[k].includes('?') ? '&' : '?') + 'r=' + Date.now(); }); });
+  document.getElementById('full').addEventListener('click', async () => { const el = both ? box : sc[cur]; try { await el.requestFullscreen(); } catch (e) { hint.textContent = '这个窗口不允许全屏，可以在 claude.ai 打开本页再试。'; } });
+  window.addEventListener('keydown', (e) => { if (e.key === '1') { cur = 'a'; both = false; show(); } if (e.key === '2') { cur = 'b'; both = false; show(); } });
+  try { const s = localStorage.getItem('cmp03'); if (s === 'a' || s === 'b') cur = s; } catch (e) {}
+  show();
+}
+</script>
+</body>
+</html>
