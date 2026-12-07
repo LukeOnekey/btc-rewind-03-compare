@@ -711,7 +711,17 @@ const CHAPTERS = [
 [HALVINGS, SIGNS, TRADER, STORMS].forEach(a => a.forEach(e => e.k = kOf(e.d)));
 
 // ================= canvas & layout =================
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const cv = document.getElementById('c'), MAIN = cv.getContext('2d');
+let ctx = MAIN;
+// pixel mode (?pixel=1 or window.PIXEL): the world is drawn into a low-res canvas and shown with nearest-neighbour at a
+// whole-number scale; text drawn during the world pass is queued and drawn crisp afterwards, and the HUD stays crisp.
+// Gameplay, physics and layout are untouched: only how the world is rasterised changes.
+const PIXEL = Q.has('pixel') ? Q.get('pixel') !== '0' : !!window.PIXEL;
+const pcv = PIXEL ? document.createElement('canvas') : null, PCTX = pcv ? pcv.getContext('2d') : null;
+let PS = 3; const TXT = [];
+if (PCTX) for (const fn of ['fillText', 'strokeText']) PCTX[fn] = function (t, x, y, mw) {
+  TXT.push({ fn, t, x, y, mw, m: this.getTransform(), font: this.font, fs: this.fillStyle, ss: this.strokeStyle, lw: this.lineWidth, lj: this.lineJoin, al: this.textAlign, bl: this.textBaseline, ga: this.globalAlpha });
+};
 let VW = 0, VH = 0, DPR = 1, PXW = 24, PX = 0, MOBILE = false, PHYS = 1, HSC = 1, HIT = 1;   // PHYS/HSC: scale physics & hitboxes so every screen size plays the same
 let ZF = 1, CH_TOP = 0, CH_BOT = 0, VOL_TOP = 0, VOL_BOT = 0, CY = 0;
 function resize() {
@@ -720,6 +730,7 @@ function resize() {
   if (Q.has('vw')) { VW = +Q.get('vw'); VH = +Q.get('vh'); }      // test harness: fixed virtual size
   MOBILE = VW < 700; GAP = MOBILE ? 0.22 : 0.228;   // phones ran ~45% vs desktop ~36% for the human bot; this brings them level
   cv.width = VW * DPR; cv.height = VH * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (pcv) { PS = Math.max(2, Math.round(VW / 440)); pcv.width = Math.ceil(VW / PS); pcv.height = Math.ceil(VH / PS); }
   PXW = MOBILE ? 18 : 24;
   PX = Math.round(VW * (MOBILE ? 0.2 : 0.3));   // phones: rider further left, more road ahead on a narrow screen
   VOL_BOT = VH - 44; VOL_TOP = VOL_BOT - (MOBILE ? 44 : Math.round(Math.max(46, Math.min(90, VH * 0.11))));   // phones: thinner volume band, taller corridor
@@ -1214,6 +1225,23 @@ const C = () => CONFIG;
 
 // ================= render =================
 function render() {
+  if (PCTX) {                            // world pass into the low-res canvas, then up-scale with hard pixels
+    TXT.length = 0; ctx = PCTX;
+    PCTX.setTransform(1 / PS, 0, 0, 1 / PS, 0, 0); PCTX.imageSmoothingEnabled = true; PCTX.globalAlpha = 1; PCTX.globalCompositeOperation = 'source-over';
+    PCTX.clearRect(0, 0, VW, VH);
+    renderWorld();
+    ctx = MAIN;
+    MAIN.save(); MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.imageSmoothingEnabled = false;
+    MAIN.drawImage(pcv, 0, 0, pcv.width, pcv.height, 0, 0, pcv.width * PS * DPR, pcv.height * PS * DPR); MAIN.restore();
+    for (const q of TXT) {               // the queued labels, crisp, at their place in css px
+      const m = q.m; MAIN.save(); MAIN.setTransform(m.a * PS * DPR, m.b * PS * DPR, m.c * PS * DPR, m.d * PS * DPR, m.e * PS * DPR, m.f * PS * DPR);
+      MAIN.font = q.font; MAIN.fillStyle = q.fs; MAIN.strokeStyle = q.ss; MAIN.lineWidth = q.lw; MAIN.lineJoin = q.lj; MAIN.textAlign = q.al; MAIN.textBaseline = q.bl; MAIN.globalAlpha = q.ga;
+      q.mw === undefined ? MAIN[q.fn](q.t, q.x, q.y) : MAIN[q.fn](q.t, q.x, q.y, q.mw); MAIN.restore();
+    }
+  } else renderWorld();
+  renderOverlay();
+}
+function renderWorld() {
   ctx.save();
   if (G.shake > 0) ctx.translate(rand(-5, 5) * G.shake, rand(-5, 5) * G.shake);
   if (LIGHT) { drawSkyDay(); drawSceneryDay(); } else { drawSky(); drawNightEra(); ctx.save(); ctx.translate(0, (G.altPx || 0) * 0.6); drawScenery(); ctx.restore(); drawCloudSea(G.altPx || 0); }
@@ -1225,6 +1253,8 @@ function render() {
   ctx.restore();
   drawSnow(); if (!LIGHT) drawVignette();
   drawMoves();   // after the night vignette, so the red/green edge glow is not swallowed by it
+}
+function renderOverlay() {
   if (G.wipe > 0) {                      // era change: scanline wipe sweeping down the screen
     const p = 1 - G.wipe / 0.55, y = p * VH * 1.2 - VH * 0.1;
     ctx.save(); ctx.globalAlpha = Math.sin(p * Math.PI) * 0.55; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, y - 40, VW, 80);

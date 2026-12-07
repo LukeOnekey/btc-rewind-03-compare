@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BTC Rewind 03 美术对比</title>
+<title>BTC Rewind 像素风对比</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -52,12 +52,13 @@ h1{font:600 clamp(30px,4.4vw,48px)/1.05 "Pixelify Sans","Noto Sans SC",sans-seri
 </head>
 <body>
 <div class="wrap">
-  <h1>03 交易所雨夜 · 两种美术做法试玩</h1>
-  <p class="sub">同一段行情（2013–2015），两版都能直接玩。按住空格、鼠标或手指往上喷，松开往下掉；别碰上下两条彩灯边界和红色碎片。</p>
+  <h1>BTC Rewind · 原版 vs 像素版</h1>
+  <p class="sub">A 和 B 是<b>同一个游戏</b>：玩法、手感、关卡、界面完全一样，只有画面不同，B 把世界画成了像素风。C 是另做的引擎试验，玩法不同，仅供参考。按住空格、鼠标或手指往上喷。</p>
 
   <div class="bar" role="tablist" aria-label="选择版本">
-    <button class="tab" role="tab" id="t-a" aria-selected="true" data-v="a"><span class="tag">A</span>现在 v41 <small>AI 出图素材</small></button>
-    <button class="tab" role="tab" id="t-b" aria-selected="false" data-v="b"><span class="tag">B</span>pixelcore <small>引擎实时光照</small></button>
+    <button class="tab" role="tab" id="t-a" aria-selected="true" data-v="a"><span class="tag">A</span>原版 v41 <small>现在的画面</small></button>
+    <button class="tab" role="tab" id="t-b" aria-selected="false" data-v="b"><span class="tag">B</span>像素版 <small>同一个游戏</small></button>
+    <button class="tab" role="tab" id="t-c" aria-selected="false" data-v="c"><span class="tag">C</span>pixelcore <small>引擎试验</small></button>
     <span class="sp"></span>
     <button class="btn" id="both">并排看</button>
     <button class="btn" id="reload">重开当前</button>
@@ -66,29 +67,27 @@ h1{font:600 clamp(30px,4.4vw,48px)/1.05 "Pixelify Sans","Noto Sans SC",sans-seri
 
   <div class="cab">
     <div class="screens" id="screens">
-      <div class="scr" id="s-a"><span class="lbl" hidden>A · v41</span><iframe id="f-a" title="A：现在 v41" allow="fullscreen; autoplay"></iframe></div>
-      <div class="scr" id="s-b" hidden><span class="lbl" hidden>B · pixelcore</span><iframe id="f-b" title="B：pixelcore" allow="fullscreen; autoplay"></iframe></div>
+      <div class="scr" id="s-a"><span class="lbl" hidden>A · 原版</span><iframe id="f-a" title="A：现在 v41" allow="fullscreen; autoplay"></iframe></div>
+      <div class="scr" id="s-b" hidden><span class="lbl" hidden>B · 像素版</span><iframe id="f-b" title="B：像素版" allow="fullscreen; autoplay"></iframe></div>
+      <div class="scr" id="s-c" hidden><span class="lbl" hidden>C · pixelcore</span><iframe id="f-c" title="C：pixelcore 试验" allow="fullscreen; autoplay"></iframe></div>
     </div>
   </div>
-  <p class="hint" id="hint">A 版先点 <b>「从创世区块出发 ▶」</b>开始；B 版点一下画面就开始飞。</p>
+  <p class="hint" id="hint">点 <b>「从创世区块出发 ▶」</b>开始，会直接从 2013 年飞起。</p>
 
   <div class="grid">
     <div class="card">
-      <h2><span class="tag">A</span>现在 v41：AI 出图 + Canvas 拼装</h2>
+      <h2><span class="tag">B</span>像素版改了什么</h2>
       <ul>
-        <li class="good">画面像锁定的关键帧：Codex 出的雨夜交易所、金库、天平旗细节都在</li>
-        <li class="good">完整游戏：头像、道具、关卡事件、礼物流程都接好了</li>
-        <li class="bad">光是画死在图里的：彩灯和喷气火焰照不亮任何东西</li>
-        <li class="bad">场景被压在屏幕底部一窄条，中间大半屏是 K 线和航道</li>
+        <li class="good">只改画法：背景、K 线、航道彩灯、金币、碎片、角色都按整数倍像素放大，变成硬边像素风</li>
+        <li class="good">文字和界面保持清晰：日期、价格、分数、事件牌、提示都没有变成马赛克</li>
+        <li>玩法、物理、关卡、碰撞判定、礼物流程一行没动；完美 bot 全程通关验证过</li>
       </ul>
     </div>
     <div class="card">
-      <h2><span class="tag">B</span>pixelcore：WebGL 引擎实时光照</h2>
+      <h2><span class="tag">C</span>pixelcore 试验是什么</h2>
       <ul>
-        <li class="good">光是真的：每个彩灯泡、喷气火焰、红色碎片都会照亮周围的楼和积水</li>
-        <li class="good">像素按整数放大不糊；雨、灯闪会动</li>
-        <li class="bad">楼还是方块、窗是色块；金库门、₿ 招牌等梗还没画出来</li>
-        <li class="bad">约 50 分钟的雏形，只有这一关；要到关键帧的细节，需要为每样东西写形体代码</li>
+        <li>用 pixelcore 引擎另写的一小关，灯光是实时计算的：彩灯、喷气火焰会照亮周围的楼和积水</li>
+        <li class="bad">玩法和手感跟正式版不一样，场景细节也只是雏形，只用来看「真实光照」的效果</li>
       </ul>
     </div>
   </div>
@@ -96,42 +95,42 @@ h1{font:600 clamp(30px,4.4vw,48px)/1.05 "Pixelify Sans","Noto Sans SC",sans-seri
   <div class="card look">
     <h2>试玩时请留意</h2>
     <ol>
-      <li>一眼看上去，哪版更像「圣诞夜雨里的交易所」？</li>
-      <li>飞过窗户和彩灯时，光照变化有没有让你觉得更有氛围？</li>
-      <li>K 线、航道和角色，哪版更容易看清、更好躲？</li>
+      <li>A 和 B 比，像素风是不是我们想要的方向？哪些东西像素化后变好看、哪些变难看？</li>
+      <li>C 里「灯光会照亮周围」的效果，值不值得以后加进正式版？</li>
+      <li>像素版里 K 线、航道、碎片还容易看清、好躲吗？</li>
       <li>手机上两版是否都流畅？</li>
     </ol>
   </div>
 
-  <p class="foot">B 版是试验 demo，只含 03 这一段，事件牌为英文像素字。两版的价格都来自 blockchain.info 周 K 线。</p>
+  <p class="foot">A、B 从 2013 年开始，可以一直飞到今天；C 只有 2013–2015 这一段。价格来自 blockchain.info 周 K 线。</p>
 </div>
 <script>
 {
-  const SRC = { a: 'v41.html?theme=night', b: 'px/index.html' };
-  const fr = { a: document.getElementById('f-a'), b: document.getElementById('f-b') };
-  const sc = { a: document.getElementById('s-a'), b: document.getElementById('s-b') };
+  const SRC = { a: 'v41.html?theme=night', b: 'v41-pixel.html?theme=night', c: 'px/index.html' };
+  const fr = { a: document.getElementById('f-a'), b: document.getElementById('f-b'), c: document.getElementById('f-c') };
+  const sc = { a: document.getElementById('s-a'), b: document.getElementById('s-b'), c: document.getElementById('s-c') };
   const tabs = [...document.querySelectorAll('.tab')];
   const box = document.getElementById('screens');
   let cur = 'a', both = false;
   const load = (v) => { if (!fr[v].src) fr[v].src = SRC[v]; };
   const hint = document.getElementById('hint');
   function show() {
-    for (const v of ['a', 'b']) sc[v].hidden = !(both || v === cur);
+    for (const v of ['a', 'b', 'c']) sc[v].hidden = !(both ? v !== 'c' : v === cur);
     box.classList.toggle('both', both);
     document.querySelectorAll('.lbl').forEach((l) => (l.hidden = !both));
     tabs.forEach((t) => t.setAttribute('aria-selected', String(!both && t.dataset.v === cur)));
     document.getElementById('both').textContent = both ? '单个看' : '并排看';
     if (both) { load('a'); load('b'); } else load(cur);
     const f = both ? null : fr[cur]; if (f) setTimeout(() => { try { f.focus(); } catch (e) {} }, 50);
-    hint.innerHTML = both ? '并排时点哪边就操作哪边。A 版先点 <b>「从创世区块出发 ▶」</b>；B 版点画面开始。' : cur === 'a' ? 'A 版先点 <b>「从创世区块出发 ▶」</b>开始；空格或点击往上喷。' : 'B 版点一下画面就开始飞；按住空格或鼠标往上喷。';
+    hint.innerHTML = both ? '并排看 A 原版和 B 像素版，点哪边就操作哪边，各自点 <b>「从创世区块出发 ▶」</b>开始。' : cur === 'c' ? 'C 点一下画面就开始飞；按住空格或鼠标往上喷。' : '点 <b>「从创世区块出发 ▶」</b>开始，会直接从 2013 年飞起。';
     try { localStorage.setItem('cmp03', cur); } catch (e) {}
   }
   tabs.forEach((t) => t.addEventListener('click', () => { cur = t.dataset.v; both = false; show(); }));
   document.getElementById('both').addEventListener('click', () => { both = !both; show(); });
   document.getElementById('reload').addEventListener('click', () => { const v = both ? ['a', 'b'] : [cur]; v.forEach((k) => { fr[k].src = SRC[k] + (SRC[k].includes('?') ? '&' : '?') + 'r=' + Date.now(); }); });
   document.getElementById('full').addEventListener('click', async () => { const el = both ? box : sc[cur]; try { await el.requestFullscreen(); } catch (e) { hint.textContent = '这个窗口不允许全屏，可以在 claude.ai 打开本页再试。'; } });
-  window.addEventListener('keydown', (e) => { if (e.key === '1') { cur = 'a'; both = false; show(); } if (e.key === '2') { cur = 'b'; both = false; show(); } });
-  try { const s = localStorage.getItem('cmp03'); if (s === 'a' || s === 'b') cur = s; } catch (e) {}
+  window.addEventListener('keydown', (e) => { if (e.key === '1') { cur = 'a'; both = false; show(); } if (e.key === '2') { cur = 'b'; both = false; show(); } if (e.key === '3') { cur = 'c'; both = false; show(); } });
+  try { const s = localStorage.getItem('cmp03'); if (s === 'a' || s === 'b' || s === 'c') cur = s; } catch (e) {}
   show();
 }
 </script>
