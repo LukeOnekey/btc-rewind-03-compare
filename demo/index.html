@@ -1098,7 +1098,7 @@ function update(dt) {
     const x = xOf(it.k); if (x < -60 || x > VW + 60) continue;
     if (it.type === 'era') {
       const ey = itemY(it);
-      if (Math.hypot(x - PX, ey - py) < R + 18) { it.got = true; eraPickup(it.kind, x, ey); }
+      if (Math.hypot(x - PX, ey - py) < R + 24) { it.got = true; eraPickup(it.kind, x, ey); }
       continue;
     }
     if (it.type === 'gift') {
@@ -1114,7 +1114,7 @@ function update(dt) {
         it.pull.x += (PX - it.pull.x) * Math.min(1, dt * 9); it.pull.y += (py - it.pull.y) * Math.min(1, dt * 9);
         cx = it.pull.x; y = it.pull.y;
       }
-      if (Math.hypot(cx - PX, y - py) < R + (it.type === 'coin' ? 13 : 18)) {
+      if (Math.hypot(cx - PX, y - py) < R + (it.type === 'coin' ? 13 : 24)) {
         it.got = true;
         if (it.type === 'magnet') { G.magnetsGot = (G.magnetsGot || 0) + 1; G.magnet = 6; sfx('shield'); pickMsg('🧲 吸铁石 · 6 秒内自动吸金币'); }
         else if (it.type === 'coin') {
@@ -1988,7 +1988,7 @@ function drawEraBack() {
 }
 function drawGoxCandle(k, x, top, h, bw, d, up) {   // agreed base: the standard red/green chart is a UI layer behind the scene, flat and a little muted
   if (PAPER && chapterIndex(k) === 2 && paperOn()) return PAPERW.candle(x, top, h, bw, up);
-  ctx.save(); ctx.globalAlpha *= 0.55; ctx.fillStyle = up ? '#1fb06f' : '#e5484d'; ctx.fillRect(x - bw / 2, top, bw, h); ctx.restore();
+  ctx.save(); ctx.globalAlpha *= 0.32; ctx.fillStyle = up ? '#1fb06f' : '#e5484d'; ctx.fillRect(x - bw / 2, top, bw, h); ctx.restore();
 }
 function drawEraFront() {
   for (let i = 0; i < ERA_ART.length; i++) {
@@ -2029,7 +2029,8 @@ function drawCandles() {
       ctx.fillRect(x + 4, yH + 6, 1.6, yL - yH);
     }
     ctx.strokeStyle = up ? P.wickUp : P.wickDown; ctx.lineWidth = 1.6;      // wick as a thin rod
-    ctx.beginPath(); ctx.moveTo(x, yH); ctx.lineTo(x, yL); ctx.stroke();
+    { const fa = ctx.globalAlpha; if (flatK(k)) ctx.globalAlpha *= 0.4;   // flat background chart: the wick fades with the body so the scene in front leads
+      ctx.beginPath(); ctx.moveTo(x, yH); ctx.lineTo(x, yL); ctx.stroke(); ctx.globalAlpha = fa; }
     if (flatK(k)) { drawGoxCandle(k, x, top, h, bw, d, up); continue; }
     ctx.fillStyle = F.side; ctx.beginPath(); ctx.moveTo(x + L, top); ctx.lineTo(x + L + d, top - d * 0.7); ctx.lineTo(x + L + d, top + h - d * 0.7); ctx.lineTo(x + L, top + h); ctx.fill();
     ctx.fillStyle = F.top; ctx.beginPath(); ctx.moveTo(x - L, top); ctx.lineTo(x - L + d, top - d * 0.7); ctx.lineTo(x + L + d, top - d * 0.7); ctx.lineTo(x + L, top); ctx.fill();
@@ -2095,6 +2096,10 @@ function drawGates() {
   }
 }
 
+function powerRing(x, y, r, col) {   // a pulsing ring that marks a power-up apart from coins and scenery
+  const p = (G.t * 1.4) % 1; ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+  ctx.globalAlpha *= 0.9 * (1 - p); ctx.beginPath(); ctx.arc(x, y, r + p * 16, 0, 7); ctx.stroke(); ctx.restore();
+}
 function drawItems() {
   for (const it of G.items) {
     if (it.got || it.type === 'gate') continue;
@@ -2104,20 +2109,23 @@ function drawItems() {
     if (it.type === 'gift') { drawGift(x, y, it.gift); continue; }
     if (it.type === 'era') {
       const e = ERA_ITEM[it.kind], yy = y + Math.sin(G.t * 2.6 + it.k) * 4;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; addGlow(x, yy, e.glow, 34, 0.7); ctx.restore();
-      roundRect(x - 17, yy - 17, 34, 34, 17, LIGHT ? '#fffaf0' : '#2a2444', '#22304a');
-      ctx.font = `22px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e.icon, x, yy + 1); ctx.textBaseline = 'alphabetic';
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; addGlow(x, yy, e.glow, 52, 0.95); ctx.restore();
+      powerRing(x, yy, 26, e.glow);
+      roundRect(x - 23, yy - 23, 46, 46, 23, LIGHT ? '#fffaf0' : '#2a2444', '#ffffff');
+      ctx.font = `30px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e.icon, x, yy + 1); ctx.textBaseline = 'alphabetic';
       continue;
     }
-    if (it.type === 'magnet') {
+    if (it.type === 'magnet') {   // big, red and ringed so it reads at a glance (team feedback: too small, colour too weak)
       const yy = y + Math.sin(G.t * 3 + 1) * 4;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; addGlow(x, yy, 'rgba(255,70,90,0.9)', 54, 0.9); ctx.restore();
+      powerRing(x, yy, 27, 'rgba(255,90,110,0.95)');
       ctx.save(); ctx.translate(x, yy);
-      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#22304a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 17, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(61,111,209,0.5)'; ctx.lineWidth = 1.5; for (const r of [21, 25]) { ctx.beginPath(); ctx.arc(0, 0, r, -0.5 + Math.PI / 2, 0.5 + Math.PI / 2); ctx.stroke(); }   // pull arcs
-      ctx.rotate(Math.PI); ctx.scale(0.85, 0.85);           // horseshoe magnet, poles down
-      ctx.lineCap = 'butt'; ctx.lineWidth = 7; ctx.strokeStyle = '#3d6fd1';
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#e5323f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 23, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.rotate(Math.PI); ctx.scale(1.25, 1.25);           // horseshoe magnet, poles down
+      ctx.lineCap = 'butt'; ctx.lineWidth = 7; ctx.strokeStyle = '#e5323f';
       ctx.beginPath(); ctx.arc(0, 2, 9, Math.PI, 0, true); ctx.stroke();
-      ctx.fillStyle = '#d9dee9'; ctx.fillRect(-12.5, 0, 7, 6); ctx.fillRect(5.5, 0, 7, 6);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 2, 10.5, Math.PI * 1.15, Math.PI * 1.6); ctx.stroke();
+      ctx.fillStyle = '#c9d1de'; ctx.fillRect(-12.5, 0, 7, 6); ctx.fillRect(5.5, 0, 7, 6);
       ctx.restore();
       continue;
     }
@@ -2134,11 +2142,14 @@ function drawItems() {
       if (Math.sin(G.t * 1.3 + it.k * 3) > 0.97) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x - 4, y - 9); ctx.lineTo(x - 4, y - 3); ctx.moveTo(x - 7, y - 6); ctx.lineTo(x - 1, y - 6); ctx.stroke(); }
     } else {
       const yy = y + Math.sin(G.t * 3) * 4;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; addGlow(x, yy, 'rgba(160,220,255,0.9)', 40, 0.55); ctx.restore();
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; addGlow(x, yy, 'rgba(120,210,255,0.95)', 56, 0.9); ctx.restore();
+      powerRing(x, yy - 3, 27, 'rgba(140,215,255,0.95)');
+      ctx.save(); ctx.translate(x, yy); ctx.scale(1.4, 1.4); ctx.translate(-x, -yy);
       roundRect(x - 13, yy - 13, 26, 26, 4, '#e8455a', null);                 // gift box
       ctx.fillStyle = P.ink; ctx.fillRect(x - 2, yy - 13, 4, 26); ctx.fillRect(x - 13, yy - 2, 26, 4);
       roundRect(x - 6, yy - 22, 12, 14, 3, '#1c1d2b', '#9ad7ff');               // hardware wallet peeking out
       ctx.fillStyle = P.good; ctx.fillRect(x - 4, yy - 20, 8, 5);
+      ctx.restore();
     }
   }
 }
