@@ -1919,10 +1919,12 @@ const V6 = window.__V6 = { meta: window.V6_META || null, im: {}, st: {} };
 })();
 const v6Ch = (i) => { const ch = ERA_ART[i] && ERA_ART[i].f, c = V6.meta && V6.meta.chapters[ch]; return c && V6.im[`${ch}/M`] ? ch : null; };
 const V6PAR = { Y: 0.02, F: 0.06, B: 0.14, M: 0.30 };   // Niq / plan §2: every layer at its own fixed speed; R and N stay on M's pixels (in-place, as in the confirmed frame)
+const V6LOCK = !Q.has('par');   // the cut-out layers have no painting behind what was cut away, so split speeds open holes: until Codex fills every depth, all scene layers move together as the confirmed frame (?par tries the split speeds)
 function v6Frame(i) {   // where the 5320×760 source frame sits on screen for each layer: every layer is centred on the chapter's midpoint
   const h = (VOL_TOP + 50) * (MOBILE ? 0.3 : 0.4), s = h / V6.meta.h, w = V6.meta.w * s, bottom = VH - (MOBILE ? 64 : 96) * 0.35;
   const k0 = CHAPTERS[i].k, k1 = CHAPTERS[i + 1] ? CHAPTERS[i + 1].k : 0, route = (k0 - k1) * PXW, p = clamp((k0 - G.s) / (k0 - k1), 0, 1);
-  const x = (L) => (VW - w) / 2 - (p - 0.5) * route * (V6PAR[L] || V6PAR.M);
+  const lockPar = Math.min(V6PAR.M, Math.max(0, w - VW) / Math.max(1, route));   // locked: the whole frame drifts, never so far that its own edge comes on screen
+  const x = (L) => (VW - w) / 2 - (p - 0.5) * route * (V6LOCK ? lockPar : V6PAR[L] || V6PAR.M);
   return { s, w, h, top: bottom - h, bottom, x, route, p };
 }
 function v6Tick(ch, C) {   // runtime-v8 SegmentPlayer: actions start by story segment (date window) + offset, chain with startsAfter, wait for notBefore
@@ -1968,6 +1970,9 @@ function drawV6Back(i, w) {
   const sky = I('sky'), lx = (L) => F.x(L === 'R' || L === 'N' ? 'M' : L);
   if (sky) for (const [x0, pw, L] of C.sky) {   // 5320×1400 straight above the frame in panels that follow their own wall; the top row carries on to the screen's top
     const sh = sky.height * F.s, sy = F.top - sh, sx = lx(L) + x0 * F.s; ctx.drawImage(sky, x0, 0, pw, sky.height, sx, sy, pw * F.s, sh); if (sy > 0) ctx.drawImage(sky, x0, 0, pw, 2, sx, 0, pw * F.s, sy + 1); }
+  if (sky) { const sh = sky.height * F.s, sy = F.top - sh, a = lx(C.sky[0][2]), b = lx(C.sky[C.sky.length - 1][2]) + F.w, top = Math.max(0, sy);   // past the sky's own ends its edge columns carry on to the screen sides
+    if (a > 0) { ctx.drawImage(sky, 0, 0, 2, sky.height, -1, sy, a + 1, sh); if (sy > 0) ctx.drawImage(sky, 0, 0, 2, 2, -1, 0, a + 1, sy + 1); }
+    if (b < VW) { ctx.drawImage(sky, sky.width - 2, 0, 2, sky.height, b - 1, sy, VW - b + 2, sh); if (sy > 0) ctx.drawImage(sky, sky.width - 2, 0, 2, 2, b - 1, 0, VW - b + 2, sy + 1); } }
   for (const b of C.strips || []) { const im = I(`strip-${b.L}`); if (!im) continue;   // boundary strips ride with their wall; 1 px bleed either side of the frame's top edge
     const x = lx(b.L) + b.x * F.s, y = F.top + b.y * F.s, ww = b.w * F.s; ctx.drawImage(im, x, y, ww, b.h * F.s); ctx.drawImage(im, 0, b.h - 1, b.w, 1, x, F.top - 1, ww, 2); }
   const m = I('M'), mx = F.x('M') - C.mOff * F.s, mw = C.mW * F.s;
@@ -1982,6 +1987,7 @@ function drawV6Front(i, w) {
   const ch = v6Ch(i), C = V6.meta.chapters[ch], F = v6Frame(i), im = V6.im[`${ch}/N`]; if (!V6.st[ch]) v6Tick(ch, C); const mono = v6Mono(ch, C);
   ctx.save(); ctx.globalAlpha = w; if (mono > 0) ctx.filter = `grayscale(${mono})`; if (im) ctx.drawImage(im, F.x('M'), F.top, F.w, F.h); v6Actors(ch, F, 'N'); ctx.restore();
 }
+const v6Under = (i) => eraW(i + 1) > 0.01 && !!v6Ch(i + 1);   // the outgoing scene stays opaque while the next fades in over it, so the dissolve never shows the page through both
 const eraW = (i) => { const E = eraNow(), S = ERA_STYLES[i]; return (E.a === S ? 1 - E.m : 0) + (E.b === S && E.a !== S ? E.m : 0); };
 const eraArt = (i) => ERA_ART[i] && (ART[ERA_ART[i].f + '/sky'] || v6Ch(i)) ? ERA_ART[i] : null;
 const goxW = () => eraW(2);
@@ -2064,7 +2070,7 @@ function drawGoxBack(w) {   // 03's code-drawn stand-in, used only while assets/
   ctx.restore();
 }
 function drawEraBack() {
-  for (let i = 0; i < ERA_ART.length; i++) { const w = eraW(i); if (w < 0.01) continue; if (i === 2 && PXF) { if (!PXFULL) { ctx.save(); ctx.globalAlpha = w; ctx.drawImage(PXF.c, PXF.fx0 * PS, PXF.fy0 * PS, PXF.W * PS, PXF.H * PS); ctx.restore(); } } else if (i === 2 && paperOn()) { PAPERW.back(w); riderPocket(0.32 * w); } else if (v6Ch(i)) drawV6Back(i, w); else if (eraArt(i)) drawArtBack(i, w); else if (i === 2) drawGoxBack(w); }
+  for (let i = 0; i < ERA_ART.length; i++) { const w = eraW(i); if (w < 0.01) continue; if (i === 2 && PXF) { if (!PXFULL) { ctx.save(); ctx.globalAlpha = w; ctx.drawImage(PXF.c, PXF.fx0 * PS, PXF.fy0 * PS, PXF.W * PS, PXF.H * PS); ctx.restore(); } } else if (i === 2 && paperOn()) { PAPERW.back(w); riderPocket(0.32 * w); } else if (v6Ch(i)) drawV6Back(i, v6Under(i) ? 1 : w); else if (eraArt(i)) drawArtBack(i, w); else if (i === 2) drawGoxBack(w); }
 }
 function drawGoxCandle(k, x, top, h, bw, d, up) {   // agreed base: the standard red/green chart is a UI layer behind the scene, flat and a little muted
   if (PAPER && chapterIndex(k) === 2 && paperOn()) return PAPERW.candle(x, top, h, bw, up);
@@ -2079,7 +2085,7 @@ function drawEraFront() {
       for (let j = 0; j < n; j++) { const sp = 900 + hash(j + 300) * 500, len = 14 + hash(j + 301) * 16, x = ((hash(j + 302) * (VW + 200) - G.t * sp * 0.25) % (VW + 200) + VW + 200) % (VW + 200) - 100, y = ((hash(j + 303) * VH + G.t * sp) % VH); ctx.moveTo(x, y); ctx.lineTo(x - len * 0.25, y + len); }
       ctx.stroke(); }
     if (i === 2 && paperOn()) PAPERW.front(1);
-    else if (v6Ch(i)) drawV6Front(i, w);
+    else if (v6Ch(i)) drawV6Front(i, v6Under(i) ? 1 : w);
     else if (art) {
       const c = ART[A.f + '/fg-corner']; if (c) { const cw = VW * (MOBILE ? 0.62 : 0.42); ctx.drawImage(c, 0, 0, cw, cw * c.height / c.width); }
       if (ART[A.f + '/fg']) artStrip(ART[A.f + '/fg'], 1.3, VH + 2, MOBILE ? 64 : 96);
