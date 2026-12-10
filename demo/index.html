@@ -1937,7 +1937,7 @@ const V6LOCK = !Q.has('par');   // the cut-out layers have no painting behind wh
 function v6Frame(i) {   // where the 5320×760 source frame sits on screen for each layer: every layer is centred on the chapter's midpoint
   const h = (VOL_TOP + 50) * (Q.has('sh') ? +Q.get('sh') : MOBILE ? 0.6 : 1.0), s = h / V6.meta.h, w = V6.meta.w * s, bottom = VH - (MOBILE ? 64 : 96) * 0.35;   // the long scroll IS the background: full height on desktop, 0.6 on phones (1.0 there zooms to one figure); was 0.4/0.3 with a tiled sky above
   const k0 = CHAPTERS[i].k, k1 = CHAPTERS[i + 1] ? CHAPTERS[i + 1].k : 0, route = (k0 - k1) * PXW, p = clamp((k0 - G.s) / (k0 - k1), 0, 1);
-  const lockPar = Math.min(V6PAR.M, Math.max(0, w - VW) / Math.max(1, route));   // locked: the whole frame drifts, never so far that its own edge comes on screen
+  const lockPar = Math.max(0, w - VW) / Math.max(1, route);   // locked: the long scroll runs edge to edge over its chapter (left edge at entry, right edge at exit), so every figure comes on screen; the old 0.30 cap hid a quarter of each side once the scroll went full height
   const x = (L) => (VW - w) / 2 - (p - 0.5) * route * (V6LOCK ? lockPar : V6PAR[L] || V6PAR.M);
   return { s, w, h, top: bottom - h, bottom, x, route, p };
 }
