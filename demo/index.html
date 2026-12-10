@@ -1646,7 +1646,7 @@ function drawCourseRope() {
     ctx.strokeStyle = 'rgba(34,48,74,0.14)'; ctx.lineWidth = 3; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x + 3, p[key] + 4) : ctx.moveTo(p.x + 3, p[key] + 4)); ctx.stroke();   // rope shadow
     ctx.strokeStyle = '#22304a'; ctx.lineWidth = 2.2; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p[key]) : ctx.moveTo(p.x, p[key])); ctx.stroke();
   }
-  const spacing = 72, phase = ((G.s * PXW) % spacing + spacing) % spacing;
+  const spacing = 144, phase = ((G.s * PXW) % spacing + spacing) % spacing;   // v13: was 72, doubled so fewer flags whip past (dizziness)
   for (let x = phase - spacing; x < VW + spacing; x += spacing) {
     const id = Math.round((x - phase) / spacing - G.s * PXW / spacing), ln = lane(kAtX(x));
     for (const [L, dir] of [[ln.up, 1], [ln.lo, -1]]) {
