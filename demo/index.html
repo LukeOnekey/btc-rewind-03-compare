@@ -1321,7 +1321,7 @@ function renderWorld() {
   ctx.save();
   SHK = G.shake > 0 ? [rand(-5, 5) * G.shake, rand(-5, 5) * G.shake] : [0, 0]; ctx.translate(SHK[0], SHK[1]);
   if (PXFULL) {} else if (LIGHT) { drawSkyDay(); drawSceneryDay(); } else { drawSky(); drawNightEra(); ctx.save(); ctx.translate(0, (G.altPx || 0) * 0.6); drawScenery(); ctx.restore(); drawCloudSea(G.altPx || 0); }
-  drawEraBack(); drawEraVeil();
+  drawEraBack();   // (V13 haze veil tried and dropped: the team preferred a plain cross-fade of the two scenes)
   drawGrid(); drawSigns(); drawVolume();
   const nl = LIGHT ? clamp((nightLaneW() - 0.2) / 0.6, 0, 1) : 1;   // night eras (03 rain, 06 snow) keep the lit course in both themes; the two course styles cross-fade instead of popping
   const both = (a, day, night) => { if (a < 0.99) { ctx.save(); ctx.globalAlpha = 1 - a; day(); ctx.restore(); } if (a > 0.01) { ctx.save(); ctx.globalAlpha = a; night(); ctx.restore(); } };
@@ -1927,7 +1927,7 @@ const V6 = window.__V6 = { meta: window.V6_META || null, im: {}, st: {}, ready: 
   V6.get = (k) => inl[k] ? load(k, inl[k]) : get(k);   // a released one-shot sheet comes back when a new run needs it
   const go = async () => { if (V6.meta.G01) ['rise', 'fall', 'hit', 'jet-compress'].forEach(n => { if (!inl[`G01/${n}`]) load(`G01/${n}`, `${B}G01/${n}.webp`); });
     const E = Object.entries(V6.meta.chapters);
-    for (const [ch, c] of E) { await fetchCh(scene(ch, c)); V6.ready[ch] = true; if (ch === E[0][0]) [1, 2, 3, 4, 5, 6].forEach(j => V6.get(`veil/veil-0${j}-0${j + 1}`)); }   // V13 painted transition veils (small), right after the first chapter
+    for (const [ch, c] of E) { await fetchCh(scene(ch, c)); V6.ready[ch] = true; }
     for (const [ch, c] of E) await fetchCh(sheets(ch, c)); };
   for (const [k, u] of Object.entries(inl)) load(k, u);
   if (window.V6_SRC && window.V6_BASE) go();
