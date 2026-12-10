@@ -1165,7 +1165,7 @@ function update(dt) {
 };
 STORMS.forEach((s, i) => { if (G.mv && G.mv.m.up && G.s > s.k1 + 3) return; fire('st' + i, s.k1 + 9, () => { toast('⚠ 前方 · ' + s.name, STORM_SUB[s.d] || '爆仓碎片满天飞，中间留了一条缝，找到它', 'storm'); if (G.toasts[0]) G.toasts[0].untilK = s.k1 - 1; }); });   // ~1 s of warning, held back while a rally is still running
   TRADER.forEach((t, i) => fire('tr' + i, t.k - 0.5, () => { toast(t.real.replace(/^接下来：/, '接下来 · '), '', 'trader'); G.toasts[0].untilK = t.k - 4; }));
-  const ch = chapterIndex(G.s);
+  const ch = chapterIndex(G.s - 4);   // title, music and era pill switch halfway through the 8-week scene wipe, not after it: the picture already changed
   if (ch !== G.chapter) {
     G.chapter = ch; G.wipe = 0.55; G.chapterT = G.t;
     const heal = CONFIG.chapterHeal && G.hearts < CONFIG.hearts; if (heal) { G.hearts++; G.heals = (G.heals || 0) + 1; G.heartPop = 0.6; }
