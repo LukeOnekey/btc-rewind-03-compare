@@ -1934,7 +1934,7 @@ const v6Ch = (i) => { const ch = ERA_ART[i] && ERA_ART[i].f, c = V6.meta && V6.m
 const V6PAR = { Y: 0.02, F: 0.06, B: 0.14, M: 0.30 };   // Niq / plan §2: every layer at its own fixed speed; R and N stay on M's pixels (in-place, as in the confirmed frame)
 const V6LOCK = !Q.has('par');   // the cut-out layers have no painting behind what was cut away, so split speeds open holes: until Codex fills every depth, all scene layers move together as the confirmed frame (?par tries the split speeds)
 function v6Frame(i) {   // where the 5320×760 source frame sits on screen for each layer: every layer is centred on the chapter's midpoint
-  const h = (VOL_TOP + 50) * (MOBILE ? 0.3 : 0.4), s = h / V6.meta.h, w = V6.meta.w * s, bottom = VH - (MOBILE ? 64 : 96) * 0.35;
+  const h = (VOL_TOP + 50) * (Q.has('sh') ? +Q.get('sh') : MOBILE ? 0.6 : 1.0), s = h / V6.meta.h, w = V6.meta.w * s, bottom = VH - (MOBILE ? 64 : 96) * 0.35;   // the long scroll IS the background: full height on desktop, 0.6 on phones (1.0 there zooms to one figure); was 0.4/0.3 with a tiled sky above
   const k0 = CHAPTERS[i].k, k1 = CHAPTERS[i + 1] ? CHAPTERS[i + 1].k : 0, route = (k0 - k1) * PXW, p = clamp((k0 - G.s) / (k0 - k1), 0, 1);
   const lockPar = Math.min(V6PAR.M, Math.max(0, w - VW) / Math.max(1, route));   // locked: the whole frame drifts, never so far that its own edge comes on screen
   const x = (L) => (VW - w) / 2 - (p - 0.5) * route * (V6LOCK ? lockPar : V6PAR[L] || V6PAR.M);
