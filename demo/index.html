@@ -1927,7 +1927,7 @@ const V6 = window.__V6 = { meta: window.V6_META || null, im: {}, st: {}, ready: 
   V6.get = (k) => inl[k] ? load(k, inl[k]) : get(k);   // a released one-shot sheet comes back when a new run needs it
   const go = async () => { if (V6.meta.G01) ['rise', 'fall', 'hit', 'jet-compress'].forEach(n => { if (!inl[`G01/${n}`]) load(`G01/${n}`, `${B}G01/${n}.webp`); });
     const E = Object.entries(V6.meta.chapters);
-    for (const [ch, c] of E) { await fetchCh(scene(ch, c)); V6.ready[ch] = true; }
+    for (const [ch, c] of E) { await fetchCh(scene(ch, c)); V6.ready[ch] = true; if (ch === E[0][0]) [1, 2, 3, 4, 5, 6].forEach(j => V6.get(`veil/veil-0${j}-0${j + 1}`)); }   // V13 painted transition veils (small), right after the first chapter
     for (const [ch, c] of E) await fetchCh(sheets(ch, c)); };
   for (const [k, u] of Object.entries(inl)) load(k, u);
   if (window.V6_SRC && window.V6_BASE) go();
@@ -2122,6 +2122,11 @@ function drawGoxCandle(k, x, top, h, bw, d, up) {   // agreed base: the standard
 function drawEraVeil() {
   const E = G.eraNow || eraNow(); if (E.m <= 0.001 || E.m >= 0.999) return;
   const i = chapterIndex(G.s), A = ERA_ART[i], B = ERA_ART[Math.min(i + 1, ERA_ART.length - 1)]; if (!A || !B) return;
+  const vi = V6.im[`veil/veil-0${i + 1}-0${i + 2}`];
+  if (vi) {   // Codex V13: a painted bank of the two eras' smoke, left half the old era, right half the new; it drifts with the scene and is thickest while the swap happens
+    const a = clamp(Math.sin(Math.PI * E.m) * 1.5, 0, 1), h = VH * 1.1, w = h * vi.width / vi.height, x = (VW - w) / 2 - (E.m - 0.5) * BLEND * PXW * 0.85;
+    ctx.save(); ctx.globalAlpha = a * a * (3 - 2 * a); ctx.drawImage(vi, x, (VH - h) / 2, w, h); ctx.restore(); return;
+  }
   const pk = Math.pow(Math.sin(Math.PI * E.m), 2), ha = hex2(A.haze), hb = hex2(B.haze), wk = LIGHT ? 0.45 : 0.15;
   const lit = ha.map((v, j) => Math.round(lerp(lerp(v, hb[j], E.m), 255, wk))), rgb = (c, a) => `rgba(${c.join(',')},${a})`;
   ctx.save(); ctx.fillStyle = rgb(lit, 0.42 * pk); ctx.fillRect(-20, -20, VW + 40, VH + 40);
