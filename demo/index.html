@@ -1326,12 +1326,7 @@ function renderWorld() {
   drawMoves();   // after the night vignette, so the red/green edge glow is not swallowed by it
 }
 function renderOverlay() {
-  if (G.wipe > 0) {                      // era change: scanline wipe sweeping down the screen
-    const p = 1 - G.wipe / 0.55, y = p * VH * 1.2 - VH * 0.1;
-    ctx.save(); ctx.globalAlpha = Math.sin(p * Math.PI) * 0.55; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, y - 40, VW, 80);
-    ctx.globalAlpha *= 0.5; ctx.fillStyle = 'rgba(34,48,74,0.25)'; for (let yy = 0; yy < VH; yy += 4) ctx.fillRect(0, yy, VW, 1);
-    ctx.restore();
-  }
+  // (the old era-change scanline — a white bar sweeping down — is gone: the scenes themselves now blend softly, see v6Wipe)
   if (G.phase !== 'title') drawHUD();
   for (const p of G.ui || []) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = '#ff4d61'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
@@ -2004,10 +1999,20 @@ function drawV6Front(i, w) {
   const ch = v6Ch(i), C = V6.meta.chapters[ch], F = v6Frame(i), im = V6.im[`${ch}/N`]; if (!V6.st[ch]) v6Tick(ch, C); const mono = v6Mono(ch, C);
   ctx.save(); ctx.globalAlpha = w; if (mono > 0) ctx.filter = `grayscale(${mono})`; if (im) ctx.drawImage(im, F.x('M'), F.top, F.w, F.h); v6Actors(ch, F, 'N'); ctx.restore();
 }
-function v6Wipe(i, w, draw) {   // chapter change: the outgoing scene stays whole and the next one slides in from the right edge, never two scenes on top of each other
-  if (v6Under(i)) { const x1 = Math.round(VW * (1 - eraW(i + 1))); ctx.save(); ctx.beginPath(); ctx.rect(-50, -VH, x1 + 50, VH * 3); ctx.clip(); draw(i, 1); ctx.restore(); return; }
-  if (i > 0 && v6Under(i - 1) && w < 0.999) { const x0 = Math.round(VW * (1 - w)); ctx.save(); ctx.beginPath(); ctx.rect(x0, -VH, VW - x0 + 50, VH * 3); ctx.clip(); draw(i, 1); ctx.restore();
-    if (draw !== drawV6Front) { const g = ctx.createLinearGradient(x0 - 18, 0, x0 + 18, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x0 - 18, 0, 36, VH); } return; }
+let WIPEBUF = null;
+function v6Wipe(i, w, draw) {   // chapter change: the outgoing scene stays whole underneath; the next one slides in from the right behind a soft, eased edge half a screen wide
+  if (v6Under(i)) { draw(i, 1); return; }
+  if (i > 0 && v6Under(i - 1) && w < 0.999) {
+    const e = w * w * (3 - 2 * w), F = VW * 0.5, x0 = VW - e * (VW + F), cv = ctx.canvas;
+    if (!WIPEBUF) WIPEBUF = document.createElement('canvas');
+    if (WIPEBUF.width !== cv.width || WIPEBUF.height !== cv.height) { WIPEBUF.width = cv.width; WIPEBUF.height = cv.height; }
+    const b = WIPEBUF.getContext('2d'), T = ctx.getTransform();
+    b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, cv.width, cv.height); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.filter = 'none'; b.imageSmoothingEnabled = ctx.imageSmoothingEnabled; b.setTransform(T);
+    const keep = ctx; ctx = b; try { draw(i, 1); } finally { ctx = keep; }
+    b.setTransform(T); b.globalAlpha = 1; b.globalCompositeOperation = 'destination-in';
+    const g = b.createLinearGradient(x0, 0, x0 + F, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)'); b.fillStyle = g; b.fillRect(-60, -VH, VW + 120, VH * 3);
+    b.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.drawImage(WIPEBUF, 0, 0); ctx.restore(); return; }
   draw(i, w);
 }
 const v6Under = (i) => eraW(i + 1) > 0.01 && !!v6Ch(i + 1);   // the outgoing scene stays opaque while the next fades in over it, so the dissolve never shows the page through both
@@ -2293,7 +2298,8 @@ function drawClouds() {
   for (const f of [...G.fud.filter(o => !o.txt), ...G.fud.filter(o => o.txt)]) {   // labelled blocks on top, so a label is never covered
     if (f.hit) continue;
     const x = xOf(f.k); if (x < -60 || x > VW + 60) continue;
-    const y = fudY(f), w = fudW(f), h = 22, wob = Math.sin(G.t * 3 + f.ph) * 0.06;
+    const LF = `800 ${MOBILE ? 17 : 19}px ${SANS}`; if (f.txt && !f.lw) { ctx.font = LF; f.lw = ctx.measureText(f.txt).width + 34; }   // labels drawn bigger than the hit box (fudW), which stays as it was
+    const y = fudY(f), w = f.txt ? Math.max(fudW(f), f.lw) : fudW(f), h = f.txt ? (MOBILE ? 30 : 32) : 22, wob = Math.sin(G.t * 3 + f.ph) * (f.txt ? 0.03 : 0.06);
     ctx.save(); ctx.translate(x, y); ctx.rotate(wob);
     if (!LIGHT) { ctx.globalCompositeOperation = 'lighter'; addGlow(0, 0, 'rgba(255,60,90,0.8)', w * 0.7, 0.3); ctx.globalCompositeOperation = 'source-over'; }
     if (LIGHT) { ctx.fillStyle = 'rgba(34,48,74,0.18)'; ctx.beginPath(); ctx.ellipse(5, h / 2 + 6, w / 2, 4, 0, 0, 7); ctx.fill(); }   // cast shadow
@@ -2302,18 +2308,18 @@ function drawClouds() {
       const c = Math.floor(hash(f.k * 7.31 + f.f * 3.7) * 4) % 4, cw = oa.chunk.width / 2, chh = oa.chunk.height / 2;
       ctx.drawImage(oa.chunk, (c % 2) * cw, (c >> 1) * chh, cw, chh, -15, -15, 30, 30);
     } else if (oa) {   // labelled bar: 80 px end caps, the middle [80,320] stretched; 22 px tall like the old block
-      const im = oa.block, q = im.width / 480, cap = 80 * 22 / 160, bw = w + 12, bx = -bw / 2;
+      const im = oa.block, q = im.width / 480, cap = 80 * h / 160, bw = w + 12, bx = -bw / 2;
       ctx.drawImage(im, 0, 0, 80 * q, im.height, bx, -h / 2, cap, h);
       ctx.drawImage(im, 80 * q, 0, 320 * q, im.height, bx + cap - 0.5, -h / 2, bw - 2 * cap + 1, h);
       ctx.drawImage(im, 400 * q, 0, 80 * q, im.height, bx + bw - cap, -h / 2, cap, h);
-      ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 3;
     } else {
     roundRect(-w / 2, -h / 2 + 3, w, h, 6, '#9e2536', null);                                        // block side
     const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, '#ff7686'); g.addColorStop(1, '#e23b51');
     roundRect(-w / 2, -h / 2, w, h, 6, g, LIGHT ? '#22304a' : null);
     ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-w / 2 + 5, -h / 2 + 3, w - 10, 2);
     }
-    ctx.fillStyle = '#fff'; ctx.font = `700 14px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if (x - w / 2 > 4 && x + w / 2 < VW - 4) ctx.fillText(f.txt, 0, 0.5); ctx.textBaseline = 'alphabetic';
+    if (f.txt && x - w / 2 > 4 && x + w / 2 < VW - 4) { ctx.font = LF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(48,6,18,0.92)'; ctx.strokeText(f.txt, 0, 1); ctx.fillStyle = '#fff6d6'; ctx.fillText(f.txt, 0, 1); }   // big, outlined, warm white: readable on every chapter's art
+    ctx.textBaseline = 'alphabetic';
     ctx.restore();
   }
 }
