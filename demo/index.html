@@ -2024,16 +2024,23 @@ function v6Upload() {   // every frame: draw one or two decoded next-chapter ima
   for (let n = 0; n < 2 && p.q.length; n++) { const a = p.q.shift().slice(); if (a.length === 9) { a[5] = 0; a[6] = 0; } else { a[1] = 0; a[2] = 0; } try { ctx.drawImage(...a); } catch (e) {} }
   ctx.restore(); if (!p.q.length) { p.st = 3; p.t = G.t; }
 }
+function v6Ghost(i, ch) {   // the next chapter's opening view at 1/255 opacity (invisible): layers plus every actor's first frame, still and stand-in where they will stand
+  drawV6Back(i, 1 / 255); drawV6Front(i, 1 / 255);
+  const C = V6.meta.chapters[ch], F = v6Frame(i); ctx.save(); ctx.globalAlpha = 1 / 255;
+  for (const a of C.anims) { v6Sheet(ch, a, F, 0); const f0 = V6.im[`${ch}/f-${a.id}`]; if (f0) v6Sheet(ch, a, F, 0, f0);
+    const st = a.os && V6.im[`${ch}/s-${a.id}`]; if (st) { const sx = F.x('M') + a.os[0] * F.s; if (sx < VW && sx + a.os[2] * F.s > 0) ctx.drawImage(st, sx, F.top + a.os[1] * F.s, a.os[2] * F.s, a.os[3] * F.s); } }
+  ctx.restore();
+}
+function v6Hot() {   // the last ~1.5 s before a dissolve: draw the next chapter's opening view invisibly every frame, so the browser keeps all of it decoded and on the GPU (01 → 02 still dropped a frame when it was only warmed once a second)
+  const ci = chapterIndex(G.s), n = ci + 1, nx = CHAPTERS[n]; if (!nx || eraW(n) >= 0.01 || G.s - nx.k > BLEND + 12) return;
+  const ch = v6Ch(n); if (!ch) return; V6.probe = true; ctx.save(); try { v6Ghost(n, ch); } catch (e) {} finally { V6.probe = false; ctx.restore(); }
+}
 function v6Probe(i) {   // before a chapter change: decode what the next chapter shows first off the main thread, then draw it once at 1/255 opacity (invisible) so it is on the GPU before the dissolve needs it
   const ch = v6Ch(i); if (!ch) return; const P = V6.pst = V6.pst || {}, p = P[ch] || (P[ch] = { st: 0 });
   if (p.st === 1) return;   // decoding
   const near = CHAPTERS[i] && G.s - CHAPTERS[i].k < BLEND + 32;   // the last ~4 s before its dissolve: refresh every second, so nothing has been evicted when it starts
   if (p.st === 3 && G.t - p.t < (near ? 0.9 : 3)) return;   // drawn recently
-  const run = () => { drawV6Back(i, 1 / 255); drawV6Front(i, 1 / 255);
-    const C = V6.meta.chapters[ch], F = v6Frame(i); ctx.save(); ctx.globalAlpha = 1 / 255;   // every actor's first frame, still and stand-in where they will stand
-    for (const a of C.anims) { v6Sheet(ch, a, F, 0); const f0 = V6.im[`${ch}/f-${a.id}`]; if (f0) v6Sheet(ch, a, F, 0, f0);
-      const st = a.os && V6.im[`${ch}/s-${a.id}`]; if (st) { const sx = F.x('M') + a.os[0] * F.s; if (sx < VW && sx + a.os[2] * F.s > 0) ctx.drawImage(st, sx, F.top + a.os[1] * F.s, a.os[2] * F.s, a.os[3] * F.s); } }
-    ctx.restore(); };
+  const run = () => v6Ghost(i, ch);
   V6.probe = true; ctx.save();
   try {
     if (p.st === 0 || p.st === 3) {   // collect, don't draw: then decode them all in the background
@@ -2161,6 +2168,7 @@ function drawGoxBack(w) {   // 03's code-drawn stand-in, used only while assets/
   ctx.restore();
 }
 function drawEraBack() {
+  v6Hot();
   for (let i = 0; i < ERA_ART.length; i++) { const w = eraW(i); if (w < 0.01) continue; if (i === 2 && PXF) { if (!PXFULL) { ctx.save(); ctx.globalAlpha = w; ctx.drawImage(PXF.c, PXF.fx0 * PS, PXF.fy0 * PS, PXF.W * PS, PXF.H * PS); ctx.restore(); } } else if (i === 2 && paperOn()) { PAPERW.back(w); riderPocket(0.32 * w); } else if (v6Ch(i)) v6Wipe(i, w, drawV6Back); else if (eraArt(i)) drawArtBack(i, w); else if (i === 2) drawGoxBack(w); }
 }
 function drawGoxCandle(k, x, top, h, bw, d, up) {   // agreed base: the standard red/green chart is a UI layer behind the scene, flat and a little muted
