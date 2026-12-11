@@ -715,8 +715,10 @@ const CONFIG = {
   uiShake: false,             // 撞到时屏幕震动
   pxCandles: false,           // K 线是否也走像素层
   pxCut: 96,                  // 像素层硬边的门槛：透明度低于它（0–255）就不画，高于就画满
+  pxWorld: 3,                 // 2026-12-11 Luke 定像素风：背景、K 线、障碍、怪物统一按这个像素网格画（CSS 像素），文字和主角保持清晰；0 = 关
   pxSize: 2,                  // 画面元素（K 线、旗子灯球、道具、角色、特效…）的像素颗粒，单位 CSS 像素；0 = 不像素化
   fxParallax: 0.5,            // 年代粒子（01 代码雨等）跟着背景后退的速度，1 = 和 K 线一样快，0 = 钉在屏幕上
+  sceneBulbs: true,           // 背景里的吊灯（场景美术的一部分，保留）：false = 不画
   bulbTwinkle: false,         // 航道彩灯闪烁（关掉 = 常亮）
   numEvery: 0.5,              // 剩下的数字（价格）多久刷新一次，秒
   noCoins: true,              // 砍掉金币和所有道具（吸铁石、各年代道具、护盾），只留补心：风暴后一颗心 + 极客年代的披萨
@@ -732,7 +734,8 @@ const CONFIG = {
 const Q = new URLSearchParams(location.search);
 if (innerWidth < 700) CONFIG.room = CONFIG.roomPhone;   // decided once at load: the corridor widths are baked from it
 if (Q.has('room')) CONFIG.room = +Q.get('room'); if (Q.has('lf')) CONFIG.laneFollow = +Q.get('lf'); if (Q.has('mr')) CONFIG.moveRoom = +Q.get('mr'); if (Q.has('cs')) CONFIG.climbSafe = +Q.get('cs'); if (Q.has('ds')) CONFIG.diveSafe = +Q.get('ds'); if (Q.has('steep')) CONFIG.steep = +Q.get('steep'); if (Q.has('gates')) CONFIG.storyGates = Q.get('gates') !== '0'; if (Q.has('npc')) CONFIG.traderBlocks = Q.get('npc') !== '0';   // test harness
-if (Q.has('god')) CONFIG.infiniteHearts = true;   // 测试：?god 撞了照样有受伤反馈，但心不扣、死不了，能走完全程
+if (Q.has('god')) CONFIG.infiniteHearts = true;
+if (Q.has('px')) CONFIG.pxWorld = +Q.get('px');   // 对比用：?px=0 关掉像素网格   // 测试：?god 撞了照样有受伤反馈，但心不扣、死不了，能走完全程
 const BOT = Q.has('bot') ? (Q.get('bot') || 'perfect') : null;
 
 // ================= data =================
@@ -1674,8 +1677,28 @@ function tuneLayer(key, draw) {
     keep.globalCompositeOperation = 'source-over';
   }
   if (mode === 'multiply') keep.globalCompositeOperation = 'multiply';   // 正片叠底：K 线像墨一样压在背景上，亮背景上最清楚
+  const pk = pxGrain() * DPR;
+  if (pk > 1) {   // 像素风：整层先缩到像素网格（平滑取平均），再按最近邻放大，每个格子一个颜色
+    const w = Math.ceil(cv.width / pk), h = Math.ceil(cv.height / pk); if (!PXW_CV[key]) PXW_CV[key] = document.createElement('canvas'); const P = PXW_CV[key];
+    if (P.width !== w || P.height !== h) { P.width = w; P.height = h; }
+    const px = P.getContext('2d'); px.clearRect(0, 0, w, h); px.imageSmoothingEnabled = true; px.imageSmoothingQuality = 'medium'; px.filter = f; px.drawImage(TUNE_CV, 0, 0, w, h); px.filter = 'none';
+    keep.globalAlpha = a; keep.imageSmoothingEnabled = false; keep.drawImage(P, 0, 0, w, h, 0, 0, w * pk, h * pk); keep.restore(); return;
+  }
   keep.globalAlpha = a; keep.filter = f;
   keep.drawImage(TUNE_CV, 0, 0); keep.restore();
+}
+const PXW_CV = {};
+const pxGrain = () => CONFIG.pxWorld ? (MOBILE ? 2 : CONFIG.pxWorld) : 0;   // 手机屏小，颗粒小一档
+let PXS_CV = null;
+function pxSoft(draw) {   // 像素风：精细的障碍、怪物图按同一个像素网格画（不做硬边裁切，所以不会糊成一团）
+  const k = pxGrain() * DPR; if (k <= 1) { draw(); return; }
+  const w = Math.ceil(cv.width / k), h = Math.ceil(cv.height / k); if (!PXS_CV) PXS_CV = document.createElement('canvas');
+  if (PXS_CV.width !== w || PXS_CV.height !== h) { PXS_CV.width = w; PXS_CV.height = h; }
+  const P = PXS_CV.getContext('2d'), keep = ctx, m = keep.getTransform();
+  P.setTransform(1, 0, 0, 1, 0, 0); P.globalAlpha = 1; P.globalCompositeOperation = 'source-over'; P.clearRect(0, 0, w, h);
+  P.setTransform(m.a / k, m.b / k, m.c / k, m.d / k, m.e / k, m.f / k); P.imageSmoothingEnabled = true; P.imageSmoothingQuality = 'high';
+  ctx = P; try { draw(); } finally { ctx = keep; }
+  keep.save(); keep.setTransform(1, 0, 0, 1, 0, 0); keep.imageSmoothingEnabled = false; keep.drawImage(PXS_CV, 0, 0, w, h, 0, 0, w * k, h * k); keep.restore();
 }
 function renderWorld() {
   ctx.save();
@@ -1691,8 +1714,8 @@ function renderWorld() {
   drawGridLabels();
   pixelPass(() => { drawLanePrices(); drawOrigin(); drawGates(); drawItems(); drawTrader(); drawTapCue(); drawParts(); });   // 这些按像素颗粒画，硬边
   // 障碍（插针、碎片、利空牌）是 Codex 画的精细图，放进像素层会被压成一团糊：直接在清晰画布上画
-  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; drawSpikes(); drawClouds(); ctx.restore();
-  drawMonsters(); drawTraderSprites(); drawGateLabels();
+  pxSoft(() => { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; drawSpikes(); drawClouds(); ctx.restore(); drawMonsters(); drawTraderSprites(); });
+  drawGateLabels();
   if (!PLAYER_LATE) drawPlayer(); drawSuperFx();   // 主角和超级跳特效保持原样，不像素化
   pixelPass(() => both(nl, drawCourseRope, drawLaneLights));   // 航道边线、旗子、灯泡：像素硬边；边线光晕和灯泡光晕在 pixelPass 里另画成柔和的
   drawBubble(); drawCrosshair(); drawEraFront();
@@ -2014,12 +2037,14 @@ function drawLaneDay() {
 function drawLanePrices() {
   const every = Math.round(CONFIG.priceTagEvery); if (!every || G.phase === 'title') return;
   const kR = Math.max(0, Math.floor(kAtX(VW + 60))), kL = Math.min(N - 1, Math.ceil(kAtX(-60)));
-  ctx.save(); ctx.font = `${MOBILE ? 32 : 40}px ${PIX}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';   // 价格牌字号翻倍
-  for (let k = Math.ceil(kR / every) * every; k <= kL; k += every) {
+  ctx.save(); ctx.font = `${MOBILE ? 26 : 32}px ${PIX}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const yr = (k) => new Date(dayMs(k)).getUTCFullYear();
+  for (let k = kR; k <= kL; k++) {
+    if (k + 1 >= N || yr(k) === yr(k + 1)) continue;   // 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
     const x = xOf(k), y = yOf(lane(k).up), t = fmtPrice(W[k].c), w = ctx.measureText(t).width + 28;
     const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;   // 从屏幕边缘淡入，不会被切半个
     ctx.globalAlpha = a;
-    const h = MOBILE ? 44 : 54;
+    const h = MOBILE ? 38 : 46;
     let edge = y; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) edge = Math.min(edge, yOf(lane(kAtX(xx)).up));   // 牌子整个宽度下面的航道上沿取最高处，牌子放在它上面，不压进航道
     const top = edge - 12 - h;
     if (top < 4 || (CONFIG.uiCenterHud && top < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300))) continue;   // 出了屏幕顶，或会压到上方正中的年月，就不标这一个
@@ -2435,6 +2460,7 @@ function v6Actors(ch, F, z) {   // per actor: the latest started action shows (a
   const C = V6.meta.chapters[ch], S = V6.st[ch], by = {};
   for (const a of C.anims) if (a.z === z) (by[a.actor + (a.ov ? '+' : '')] = by[a.actor + (a.ov ? '+' : '')] || []).push(a);
   for (const list of Object.values(by)) {
+    if (!CONFIG.sceneBulbs && list.every(a => /-light-\d+-(off|on)$/.test(a.id))) continue;   // 2026-12-11 Luke：背景里挂的灯球也全部去掉
     let pick = null, f = 0, best = -Infinity;
     for (const a of list) { const t0 = S.start[a.id]; if (t0 == null || t0 > G.t || t0 < best) continue;
       if (!CONFIG.bulbTwinkle && /-light-\d+-(off|on)$/.test(a.id)) continue;   // 灯球闪着熄灭/亮起的动画不播，停在常亮的第一帧
@@ -3377,9 +3403,9 @@ function drawHUD() {
   const plate = (x, y, w, h) => roundRect(x, y, w, h, 12, LIGHT ? '#fffaf0' : '#191433', null);   // solid: nothing from the course shows through the readouts
   if (CONFIG.uiCenterHud) {   // 上方正中一列，全部居中：年月 / 章节名（熊市时旁边加一个红色「熊市」） / 分数
     const d = new Date(Math.max(ms, GENESIS)), ym = `${d.getUTCFullYear()}.${p2(d.getUTCMonth() + 1)}`, cx = Math.round(VW / 2);
-    const ci = G.phase === 'play' && G.chapter != null ? G.chapter : chapterIndex(G.s), name = CHAPTERS[ci] ? CHAPTERS[ci].name.replace(/^.*·\s*/, '') : '', bear = BEARS.some(([a0, z]) => ms >= a0 && ms <= z);
+    const ci = G.phase === 'play' && G.chapter != null ? G.chapter : chapterIndex(G.s), name = CHAPTERS[ci] ? CHAPTERS[ci].name.replace(/^.*·\s*/, '') : '', bear = false;   // 2026-12-11 UI 精简：只留章节名一个标签（「熊市」红标去掉）
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const fs = MOBILE ? 48 : 72; ctx.font = `${fs}px ${PIX}`; let y = (MOBILE ? 12 : 14) + fs; pxText(ym, cx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3);
+    const fs = MOBILE ? 42 : 60; ctx.font = `${fs}px ${PIX}`; let y = (MOBILE ? 12 : 14) + fs; pxText(ym, cx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3);
     const lf = MOBILE ? 24 : 32, bh = lf + 14, by = y + 12; ctx.font = `${lf}px ${PIX}`;
     const nw = Math.round(ctx.measureText(name).width) + 28, tw = bear ? Math.round(ctx.measureText('熊市').width) + 24 : 0, gap = bear ? 8 : 0, x0 = Math.round(cx - (nw + gap + tw) / 2);
     const era = (ERA_STYLES[ci] || {}).deep || '#22304a';
@@ -3387,7 +3413,7 @@ function drawHUD() {
     ctx.fillStyle = '#fffaf0'; ctx.fillText(name, x0 + nw / 2, by + bh / 2 + lf * 0.38);
     if (bear) { const bx = x0 + nw + gap; roundRect(bx, by + 3, tw, bh, 4, 'rgba(10,10,22,0.6)', null); roundRect(bx, by, tw, bh, 4, '#c8323f', '#fffaf0'); ctx.fillStyle = '#fffaf0'; ctx.fillText('熊市', bx + tw / 2, by + bh / 2 + lf * 0.38); }
     y = by + bh + 6;
-    if (CONFIG.uiScore) { const sf = MOBILE ? 32 : 48; ctx.font = `${sf}px ${PIX}`; y += sf; pxText(`SCORE: ${G.score}`, cx, y, '#ffd27a', 'rgba(16,18,32,0.94)', 2); }
+    if (CONFIG.uiScore) { const sf = MOBILE ? 26 : 38; ctx.font = `${sf}px ${PIX}`; y += sf; pxText(`SCORE: ${G.score}`, cx, y, '#ffd27a', 'rgba(16,18,32,0.94)', 2); }
     G.hudBottom = y + 8;
     ctx.restore();
   } else {
@@ -3637,7 +3663,7 @@ function showWin() {
   document.getElementById('winJab').textContent = st.jabs.join(' ');
   G.winShareText = `比特币的 17 年，一个喷气背包，飞完了。轮到你。 ${CONFIG.shareUrl}`;   // copy deck V5 §6
   document.getElementById('winShareText').value = G.winShareText;
-  setCard('cardImg', () => makeCertificate('win', { ...st, date: fmtDate(LAST_DAY) }, [['用时', `${v.sec} 秒走完 17 年`], GIFT.on ? ['驾驶 · 礼物', `开着 ${GIFT.owner} 的捏捏 · 捡到 ${G.giftsGot || 0}/3`] : ['剩余生命', '❤'.repeat(G.hearts) + ` · 回血 ${v.heals} 次`], ['穿越行情', moveTally() || `撞线 ${v.laneHits} 次 · 碎片 ${v.fudHits} 次`], ['战利品', `金币 ${v.coins} · 减半花环 ${v.gates}/4`], ['获得称号', st.title]]));
+  setCard('cardImg', () => makeCertificate('win', { ...st, date: fmtDate(LAST_DAY) }, [['用时', `${v.sec} 秒走完 17 年`], GIFT.on ? ['驾驶 · 礼物', `开着 ${GIFT.owner} 的捏捏 · 捡到 ${G.giftsGot || 0}/3`] : ['剩余生命', '❤'.repeat(G.hearts) + ` · 回血 ${v.heals} 次`], ['穿越行情', moveTally() || `撞线 ${v.laneHits} 次 · 碎片 ${v.fudHits} 次`], ['减半花环', `钻过 ${v.gates}/4 个`], ['获得称号', st.title]]));
 }
 function copyText(btn, text, taId, label) {
   const ta = document.getElementById(taId);
