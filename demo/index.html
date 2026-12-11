@@ -665,6 +665,7 @@ const CONFIG = {
 const Q = new URLSearchParams(location.search);
 if (innerWidth < 700) CONFIG.room = CONFIG.roomPhone;   // decided once at load: the corridor widths are baked from it
 if (Q.has('room')) CONFIG.room = +Q.get('room'); if (Q.has('lf')) CONFIG.laneFollow = +Q.get('lf'); if (Q.has('mr')) CONFIG.moveRoom = +Q.get('mr'); if (Q.has('cs')) CONFIG.climbSafe = +Q.get('cs'); if (Q.has('ds')) CONFIG.diveSafe = +Q.get('ds'); if (Q.has('steep')) CONFIG.steep = +Q.get('steep'); if (Q.has('gates')) CONFIG.storyGates = Q.get('gates') !== '0'; if (Q.has('npc')) CONFIG.traderBlocks = Q.get('npc') !== '0';   // test harness
+if (Q.has('god')) CONFIG.infiniteHearts = true;   // 测试：?god 撞了照样有受伤反馈，但心不扣、死不了，能走完全程
 const BOT = Q.has('bot') ? (Q.get('bot') || 'perfect') : null;
 
 // ================= data =================
