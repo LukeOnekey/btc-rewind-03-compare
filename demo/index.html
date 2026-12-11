@@ -957,7 +957,7 @@ function setMusic(on) {
 // ================= flow =================
 const chapterIndex = (s) => { let i = 0; CHAPTERS.forEach((c, j) => { if (s <= c.k + 0.01) i = j; }); return i; };
 function resetRun(fromK = END_K, keepScore = false) {
-  G.s = fromK; G.t = 0;
+  G.s = fromK; G.t = 0; G.hitT = -9;   /* a new run: forget the last run's hit time, or the rider looks up a hit frame from the future and draws nothing for the first seconds */
   const ln = lane(fromK - 0.01);
   G.V = targetV(fromK); G.camL = ln.mid; G.pL = ln.mid; G.vy = 0;
   G.hearts = CONFIG.hearts; G.inv = 1.5; G.shield = 0; G.magnet = 0; G.updraft = 0; G.eraGot = 0; G.bank = 0; G.heals = 0; G.slow = 1; G.jelly = 0; G.jellyV = 0; G.puff = 0; G.cd = 0; G.flapReq = false; G.flaps = 0;
@@ -2436,10 +2436,13 @@ function drawTrader() {
     ctx.restore();
     ctx.font = `700 14px ${SANS}`;
     const txt = '「' + t.say + '」', w = ctx.measureText(txt).width + 22;
-    const bx = x + 18 + w > VW - 110 ? x - 18 - w : x + 18;                     // flip to the left near the screen edge
-    if (G.toasts.length || G.bubble || bx < 16 || bx + w > VW - 16) continue;  // one message at a time, never clipped
-    woodPanel(bx, y - 38, w, 30, 8);
-    ctx.fillStyle = P.ink; ctx.textAlign = 'left'; ctx.fillText(txt, bx + 11, y - 18);
+    // he always gets his line: try beside him on the right, then the left, then under his soapbox; skip only a spot that would cover the top message, the rider's bubble or the screen edge
+    const hit = (r, a) => r && a[0] < r[0] + r[2] && a[0] + a[2] > r[0] && a[1] < r[1] + r[3] && a[1] + a[3] > r[1];
+    const spot = [[x + 18, y - 38], [x - 18 - w, y - 38], [x - w / 2, y + 48]].find(([sx, sy]) => sx >= 16 && sx + w <= VW - 16 && sy >= 8 && !hit(G.toastR, [sx, sy, w, 30]) && !hit(G.bubbleR, [sx, sy, w, 30]));
+    if (!spot) continue;
+    const [bx, by] = spot;
+    ctx.save(); ctx.globalAlpha = edgeA; woodPanel(bx, by, w, 30, 8);
+    ctx.fillStyle = P.ink; ctx.textAlign = 'left'; ctx.fillText(txt, bx + 11, by + 20); ctx.restore();
   }
 }
 
@@ -2498,7 +2501,7 @@ function drawPlayer() {
   const firing = G.puff > 0 && G.phase === 'play';
   const G1 = V6.meta && V6.meta.G01, g1 = G1 && !G.avatarCustom && V6.im['G01/rise'];
   if (g1) {   // G01 (Codex): the default rider, body 1P tall; hit → its one-shot, puff → jet-compress, else rise / fall by vertical speed
-    const hitT = G.t - (G.hitT ?? -9), act = hitT < G1.n / G1.fps ? 'hit' : firing ? 'jet-compress' : G.vy < 0 ? 'rise' : 'fall';
+    const hitT = G.t - (G.hitT ?? -9), act = hitT >= 0 && hitT < G1.n / G1.fps ? 'hit' : firing ? 'jet-compress' : G.vy < 0 ? 'rise' : 'fall';
     const im = V6.im['G01/' + act] || V6.im['G01/rise'], f = act === 'hit' ? Math.min(G1.n - 1, Math.floor(hitT * G1.fps)) : Math.floor(G.t * G1.fps) % G1.n;
     const [bx, by, bw, bh] = G1.body, k = (MOBILE ? 54 : 52) / bh, foot = (MOBILE ? 54 : 52) / 2;
     ctx.translate(0, foot); ctx.scale(sx, sy); ctx.translate(0, -foot); ctx.scale(-1, 1);   // the sheet already faces the way we fly
@@ -2626,7 +2629,7 @@ function claimGift(g, x, y) {
 
 // comic speech bubble above-left of the rider (we fly left, so that's where the eye already is)
 function drawBubble() {
-  const b = G.bubble; if (!b || G.phase !== 'play') return;
+  const b = G.bubble; G.bubbleR = null; if (!b || G.phase !== 'play') return;
   const pop = Math.min(1, b.t * 8), fade = Math.min(1, (b.life - b.t) * 4), s = 0.6 + 0.4 * (pop < 1 ? pop * 1.15 : 1);
   ctx.save(); ctx.globalAlpha = fade;
   ctx.font = `700 16px ${SANS}`; const w1 = ctx.measureText(b.main).width;
@@ -2634,6 +2637,7 @@ function drawBubble() {
   const w = Math.max(w1, w2) + 26, h = b.tail ? 56 : 36, px = PX, py = yOf(G.pL);
   let bx = clamp(px - w - 8, 12, VW - w - 12), by = py - h - 52;   // well clear of the rider's head
   if (by < CH_TOP - 10) by = py + 50;                                      // flip below if it would hit the HUD
+  G.bubbleR = [bx - 6, by - 6, w + 12, h + 12];
   const below = by > py;
   ctx.translate(px - 12, below ? by : by + h); ctx.scale(s, s); ctx.translate(-(px - 12), -(below ? by : by + h));
   const bg = LIGHT ? '#fffaf0' : '#2a2444', ink = LIGHT ? '#22304a' : '#ffeed6', edge = b.tone === 'good' ? '#2f6fd6' : '#c7720a';   // amber, not red: red is kept for things that hurt
@@ -2859,7 +2863,7 @@ function drawHUD() {
     for (const [t, c] of chips) { const cw = ctx.measureText(t).width + 20; roundRect(cx, 100, cw, 26, 13, c, null); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, cx + cw / 2, 118); cx += cw + 8; }
   }
   // one message at a time, top centre
-  const t = G.toasts[G.toasts.length - 1];
+  const t = G.toasts[G.toasts.length - 1]; G.toastR = null;
   if (t) {
     let a = Math.min(1, t.t * 8, (t.life - t.t) * 6);   // quick in, quick out: never lingers half-transparent
     // phones: once read, a message over the top of the course steps back so the road ahead shows through
@@ -2869,6 +2873,7 @@ function drawHUD() {
     ctx.font = `700 ${big ? (MOBILE ? 24 : 30) : 17}px ${SANS}`; const tw = ctx.measureText(t.title).width;
     ctx.font = `600 ${big ? 16 : 14}px ${SANS}`; const sw = t.sub ? ctx.measureText(t.sub).width : 0;
     const ww = Math.min(VW - 24, Math.max(tw, sw) + 40), hh = t.sub ? (big ? 78 : 58) : (big ? 52 : 38);
+    if (a > 0.05) G.toastR = [tcx - ww / 2, ty - 14, ww, hh + 20];   // where the message actually is, so the trader's line can avoid it instead of waiting for it
     const isReport = t.kind === 'storm' || t.kind === 'event';
     if (isReport && LIGHT) {
       const R0 = REPORT[chapterIndex(G.s)];
