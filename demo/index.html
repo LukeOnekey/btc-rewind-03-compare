@@ -614,6 +614,10 @@ const CONFIG = {
   roomPhone: 0.97,            // 手机同一手感下更难（0.96 只有 23%），单独放宽一点：36%→30%，和电脑持平
   dailyDays: 31,              // v15：最近这么多天用日 K（Niq：这个月 7 万跌到 4 万，周 K 看着很平）
   steep: 0.3,                 // v15：大跌前后镜头纵向拉近这么多（0.3 = 坡陡 1.4 倍），航道像素宽度不变；陡峭度按剧情分段，不再全局一个值
+  storyGates: true,           // v16：非风暴的真实事件处放 flappy 式上下管道，管道上写事件名（Niq：障碍按剧情来）
+  gateGap: 0.3,               // 管道缺口半宽（航道比例）
+  gateEvery: 1.8,             // 同一事件连续几根管道的间距（K 线根数）
+  traderBlocks: true,         // v16：喊单哥飘在航道里挡路，头上照常喊单（NPC 当障碍 + 吐槽）
   laneFlags: false,
   laneBulbs: false,           // 航道边线上的小彩灯（Luke：去掉）           // 航道边线上的小旗子（Luke：去掉）
   newsHold: 0.9,              // v15：风暴快讯弹出时，世界停这么多秒让人看清（Niq：新闻播报可以暂停一下游戏）
@@ -638,7 +642,7 @@ const CONFIG = {
   uiGridLabels: false,        // 右侧价格刻度 $0.919 这类
   uiFloat: false,             // 捡东西时飘出来的 +1 / -8 金币
   uiBubble: false,            // 角色头上的台词气泡「要掉下去了」
-  uiTraderLine: false,        // 喊单哥的台词牌（人还在）
+  uiTraderLine: true,         // v16 打开：Zimo 要 NPC 吐槽；角色头上的台词气泡（uiBubble）仍按 Niq 关着        // 喊单哥的台词牌（人还在）
   uiCenterHud: true,          // 年月 + 分数放在画面上方正中（关掉 = 原来左上角的日期价格卡）
   uiCrosshair: false,         // 角色那一排的横向虚线
   uiShake: false,             // 撞到时屏幕震动
@@ -660,7 +664,7 @@ const CONFIG = {
 };
 const Q = new URLSearchParams(location.search);
 if (innerWidth < 700) CONFIG.room = CONFIG.roomPhone;   // decided once at load: the corridor widths are baked from it
-if (Q.has('room')) CONFIG.room = +Q.get('room'); if (Q.has('lf')) CONFIG.laneFollow = +Q.get('lf'); if (Q.has('mr')) CONFIG.moveRoom = +Q.get('mr'); if (Q.has('cs')) CONFIG.climbSafe = +Q.get('cs'); if (Q.has('ds')) CONFIG.diveSafe = +Q.get('ds'); if (Q.has('steep')) CONFIG.steep = +Q.get('steep');   // test harness
+if (Q.has('room')) CONFIG.room = +Q.get('room'); if (Q.has('lf')) CONFIG.laneFollow = +Q.get('lf'); if (Q.has('mr')) CONFIG.moveRoom = +Q.get('mr'); if (Q.has('cs')) CONFIG.climbSafe = +Q.get('cs'); if (Q.has('ds')) CONFIG.diveSafe = +Q.get('ds'); if (Q.has('steep')) CONFIG.steep = +Q.get('steep'); if (Q.has('gates')) CONFIG.storyGates = Q.get('gates') !== '0'; if (Q.has('npc')) CONFIG.traderBlocks = Q.get('npc') !== '0';   // test harness
 const BOT = Q.has('bot') ? (Q.get('bot') || 'perfect') : null;
 
 // ================= data =================
@@ -806,6 +810,26 @@ const TRADER = [
   { d: '2013-04-08', say: '泡沫到顶了，清仓！', real: '接下来：年底 $1,000' },
   { d: '2010-03-01', say: '1000 个 BTC？还不如买披萨', real: '……后来真有人用它买了披萨' },
 ];
+// v16: story gates. Each real (non-storm) blow-up between the big storms becomes a short run of flappy pipes, the event's name
+// on the first one. Dates are when it happened; none falls inside a storm's aftermath window or on a halving gate.
+const STORY_GATES = [
+  { d: '2010-08-15', t: '溢出漏洞 · 凭空 1840 亿枚', n: 1 },
+  { d: '2012-09-04', t: 'Bitfloor 被盗 2.4 万 BTC', n: 1 },
+  { d: '2013-10-02', t: 'Silk Road 被查封', n: 2 },
+  { d: '2016-08-02', t: 'Bitfinex 被盗 12 万 BTC', n: 2 },
+  { d: '2017-08-01', t: 'BCH 分叉', n: 2 },
+  { d: '2018-01-26', t: 'Coincheck 被盗 5.3 亿美元', n: 2 },
+  { d: '2019-05-07', t: '币安被盗 7000 BTC', n: 1 },
+  { d: '2021-09-24', t: '十部门：全面禁止交易', n: 2, heal: true },   // a heart after it: 2022's long flat-then-drop stretch comes next with no storm heal before LUNA
+  { d: '2023-03-11', t: 'SVB 倒闭 · USDC 脱锚', n: 2 },
+  { d: '2025-02-21', t: 'Bybit 被盗 15 亿美元', n: 2 },
+  { d: '2026-12-04', t: '三天 -28%', n: 3 },
+];
+// v16 news plan (Niq: the broadcast pauses the game; Luke plans the beats). Three tiers:
+//   A 紧急快讯 — the 11 storms + the final crash: card + the world stops CONFIG.newsHold s
+//   B 快讯     — the milestones in MAJOR (pizza day, $1, $1k, $20k, MicroStrategy, $69k, ETF, $100k, ATH): card, no stop
+//   C          — story gates carry their own name on the pipe; the trader's punchline shows as a card once you are past him
+const NEWS_HOLD = new Set(['2026-12-04']);
 const CHAPTERS = [
   { d: '2009-01-03', name: '序章 · 价格之前', sub: '还没有 K 线，只有区块一个一个被挖出来' },
   { d: '2010-08-17', name: '第 1 章 · 极客时代', sub: '论坛、显卡和一美元的比特币' },
@@ -1000,6 +1024,17 @@ function buildItems() {
       }
     }
   });
+  if (CONFIG.storyGates) for (const sg of STORY_GATES) {          // flappy pipes: top + bottom at the same k, a gap that wanders a little from pipe to pipe
+    const k0 = kOf(sg.d); if (k0 < 1) continue; let c = rand(0.42, 0.58);
+    for (let j = 0; j < sg.n; j++) {
+      const k = k0 - j * CONFIG.gateEvery, rise = lane(k - 1).mid - lane(k + 1).mid;   // a rising lane drags the rider to its floor, a falling one floats him up: lean the gap that way
+      c = clamp(c + (j ? rand(-0.1, 0.1) : 0) + clamp(-rise * 0.6, -0.08, 0.08), 0.36, 0.64); const g = CONFIG.gateGap;
+      G.spikes.push({ k, from: 1.02, to: c + g, why: sg.t, label: j ? '' : sg.t, c, story: sg });
+      G.spikes.push({ k, from: -0.02, to: c - g, why: sg.t, c, story: sg, pair: true });
+    }
+    if (sg.heal) G.items.push({ type: 'heart', k: k0 - sg.n * CONFIG.gateEvery - 2, f: 0.5 });
+  }
+  if (CONFIG.traderBlocks) TRADER.forEach((t, i) => G.fud.push({ npc: t, k: t.k, f: lane(t.k - 1).mid > lane(t.k + 1).mid ? 0.84 : 0.16, ph: rand(0, 6.28), w: 40 }));   // he floats in the lane, bobbing; fly past above or below him
 }
 // Fairness pass (v15): just before an obstacle scrolls in, make sure the column it sits in still leaves the rider a window
 // wider than a hop's arc. Stronger flaps (flap 530 / gravity 2300) move ~60 px a tap, so a 55 px slot read as "you have to hit it".
@@ -1008,7 +1043,7 @@ function fairPass() {
   const MINW = R * 4.6, HB = R * 0.55;
   const box = (o) => {
     if (o.from != null) { const ln = lane(o.k), y1 = yOf(lerp(ln.lo, ln.up, o.from)), y2 = yOf(lerp(ln.lo, ln.up, o.to)); return [xOf(o.k), (3 + R * 0.45) * HIT, Math.min(y1, y2) - R * 0.4, Math.max(y1, y2) + R * 0.4]; }
-    const y = fudY(o), h = 10 + R * 0.5; return [xOf(o.k), (fudW(o) / 2 + R * 0.3) * HIT, y - h, y + h];
+    const y = fudY(o), h = fudH(o); return [xOf(o.k), (fudW(o) / 2 + R * 0.3) * HIT, y - h, y + h];
   };
   const all = G.fud.concat(G.spikes);
   for (const o of all) {
@@ -1025,7 +1060,8 @@ function itemY(it) {
   return yOf(lerp(ln.lo, ln.up, it.f));
 }
 function gateSpan(it) { const ln = lane(it.k), a = yOf(ln.up), b = yOf(ln.lo), m = (a + b) / 2, h = Math.max(90, (b - a) * 0.5); return { top: m - h / 2, bot: m + h / 2 }; }
-function fudY(f) { const ln = lane(f.k); return yOf(lerp(ln.lo, ln.up, f.f)); }
+function fudY(f) { const ln = lane(f.k); return yOf(lerp(ln.lo, ln.up, f.f + (f.npc ? 0.045 * Math.sin(G.t * 1.3 + f.ph) : 0))); }
+const fudH = (f) => f.npc ? 18 : 10 + R * 0.5;   // half-height of the hit box (the trader is taller than a chip)
 function fudW(f) { if (f.w) return f.w; if (!f.txt) return (f.w = 30); ctx.font = `700 14px ${SANS}`; return (f.w = ctx.measureText(f.txt).width + 14); }
 
 // ================= audio: SFX + generative carol =================
@@ -1294,25 +1330,25 @@ function update(dt) {
     if (f.hit) continue;
     let x = xOf(f.k); if (x < -180 || x > VW + 180) continue;
     const y = fudY(f), w = fudW(f);
-    if (Math.abs(x - PX) < (w / 2 + R * 0.3) * HIT && Math.abs(y - py) < 10 + R * 0.5) {
+    if (Math.abs(x - PX) < (w / 2 + R * 0.3) * HIT && Math.abs(y - py) < fudH(f)) {
       f.hit = true;
       if (G.shield) { G.shield--; burst(x, y, '#bfe9ff', 26, 260); say(Story.quip('shield', {}), '', 'good'); sfx('shield'); }
-      else hurt(f.txt || '爆仓碎片', 'fud', f.storm);
+      else hurt(f.npc ? '喊单哥' : f.txt || '爆仓碎片', 'fud', f.storm);
     }
     if (!f.passed && !f.hit && x < PX - w / 2 - R) { f.passed = true; if (CONFIG.flappyScore && CONFIG.scoreObstacles) G.score++; if (f.txt && Math.abs(y - py) < 12 + R * 0.5 + 4) { if (!CONFIG.flappyScore) G.score += 20; G.nearMiss = (G.nearMiss || 0) + 1; floatText(PX + 34, G.bubble && G.bubble.t < G.bubble.life ? py + 46 : py - 46, '险过 +20', '#c7720a'); for (let i = 0; i < 8; i++) G.parts.push({ x: PX - 10, y: py, vx: -rand(60, 160), vy: rand(-40, 40), life: 0.5, t: 0, color: '#ffd27a', r: 2.5, glow: true }); } }
   }
   for (const sp of G.spikes) {
     if (sp.hit) continue; const x = xOf(sp.k);
-    if (!sp.passed && x < PX - 20) { sp.passed = true; if (CONFIG.flappyScore && CONFIG.scoreObstacles) G.score++; }
+    if (!sp.passed && x < PX - 20) { sp.passed = true; if (CONFIG.flappyScore && CONFIG.scoreObstacles && !sp.pair) G.score++; }   // a pipe pair scores once
     if (Math.abs(x - PX) > 40) continue;
     const ln = lane(sp.k), y1 = yOf(lerp(ln.lo, ln.up, sp.from)), y2 = yOf(lerp(ln.lo, ln.up, sp.to));
-    if (Math.abs(x - PX) < (3 + R * 0.45) * HIT && py > Math.min(y1, y2) - R * 0.4 && py < Math.max(y1, y2) + R * 0.4) {
+    if (Math.abs(x - PX) < ((sp.story ? 15 : 3) + R * 0.45) * HIT && py > Math.min(y1, y2) - R * 0.4 && py < Math.max(y1, y2) + R * 0.4) {
       sp.hit = true;
       if (G.shield) { G.shield--; burst(x, py, '#bfe9ff', 26, 260); say(Story.quip('shield', {}), '', 'good'); sfx('shield'); }
-      else hurt('插针', 'fud', sp.storm);
+      else hurt(sp.why || '插针', 'fud', sp.storm);
     }
   }
-  SIGNS.forEach((s2, i) => { if (MAJOR.has(s2.d)) fire('sg' + i, s2.k + 0.3, () => { toast(s2.t, dateAt(s2.k), 'event'); G.toasts[0].untilK = s2.k - 3; }); });
+  SIGNS.forEach((s2, i) => { if (MAJOR.has(s2.d)) fire('sg' + i, s2.k + 0.3, () => { toast(s2.t, dateAt(s2.k), 'event'); G.toasts[0].untilK = s2.k - 3; G.toasts[0].news = true; }); });   // tier B news: shown even in the lean UI, no stop
   const STORM_SUB = {
   '2011-06-19': '交易所被黑，价格一度砸到 1 美分，缝在中间',
   '2013-12-05': '一纸通知，价格腰斩，贴着缝往下钻',
@@ -1327,6 +1363,7 @@ function update(dt) {
   '2025-10-10': '全网爆仓 190 亿美元，最后一关，稳住',
 };
 STORMS.forEach((s, i) => { if (G.mv && G.mv.m.up && G.s > s.k1 + 3) return; fire('st' + i, s.k1 + 9, () => { toast('⚠ 前方 · ' + s.name, STORM_SUB[s.d] || '爆仓碎片满天飞，中间留了一条缝，找到它', 'storm'); if (G.toasts[0]) { G.toasts[0].untilK = s.k1 - 1; G.toasts[0].life += CONFIG.newsHold; } G.newsHold = CONFIG.newsHold; }); });   // ~1 s of warning, held back while a rally is still running
+  STORY_GATES.forEach((sg, i) => { if (NEWS_HOLD.has(sg.d)) fire('sgh' + i, kOf(sg.d) + 9, () => { toast('⚠ 紧急快讯 · ' + sg.t, '最后一段，稳住', 'storm'); G.toasts[0].life += CONFIG.newsHold; G.newsHold = CONFIG.newsHold; }); });   // tier A: the final crash stops the world too
   fire('dayk', KB + 2, () => { toast('切到日 K', '最近一个月，一天一根', 'event'); G.toasts[0].untilK = KB - 6; G.toasts[0].news = true; });
   TRADER.forEach((t, i) => fire('tr' + i, t.k - 0.5, () => { toast(t.real.replace(/^接下来：/, '接下来 · '), '', 'trader'); G.toasts[0].untilK = t.k - 4; }));
   const ch = chapterIndex(G.s - BLEND / 2);   // title, music and era pill switch halfway through the 8-week scene wipe, not after it: the picture already changed
@@ -1386,11 +1423,15 @@ function bot(dt) {
   const stF = STORMS.find(st => G.s - 3 < st.k1 && G.s > st.k0 - 1);
   if (stF) { const kk = G.s - (human ? 1.2 : 1); target = lerp(ln.lo, ln.up, stormGap(stF, kk)); }
   let ty = yOf(target);
-  for (const f of stF ? [] : G.fud) {          // aim through the bigger gap beside the nearest incoming cloud
+  const pipe = G.spikes.find(sp => sp.story && !sp.hit && !sp.gone && xOf(sp.k) - PX > -24 && xOf(sp.k) - PX < 260 * HSC);   // aim through the next story pipe's gap
+  if (pipe) { const pl = xOf(pipe.k) - PX < 90 * HSC ? lane(pipe.k) : ln; ty = yOf(lerp(pl.lo, pl.up, pipe.c)); }   // the gap's place in the lane's own fractions until it is close (its own lane can sit far off on a steep stretch)
+  for (const f of stF || pipe ? [] : G.fud) {   // aim through the bigger gap beside the nearest incoming cloud (a pipe ahead wins)
     if (f.hit) continue; const x = xOf(f.k), dx = x - PX, hw = fudW(f) / 2;   // dx > 0: cloud still ahead (to the left)
     if (dx > -hw - 12 && dx < (human ? 240 : 320) * HSC) {   // look-ahead in weeks, not pixels
       const fl = lane(f.k), cy = fudY(f), top = yOf(fl.up), bot = yOf(fl.lo);
-      ty = (cy - top) > (bot - cy) ? (top + cy - 20) / 2 : (cy + 20 + bot) / 2; break;
+      const fh = f.npc ? fudH(f) + 0.045 * (bot - top) + 6 : 20;   // the trader is taller and bobs
+      if (f.npc) { ty = yOf(lerp(ln.lo, ln.up, f.f > 0.5 ? 0.4 : 0.6)); break; }   // he stands near one rail: lean to the far side as he arrives, in the lane's own fractions (his lane can sit far off-screen while he is still ahead)
+      ty = (cy - top) > (bot - cy) ? (top + cy - fh) / 2 : (cy + fh + bot) / 2; break;
     }
   }
   perceived.push({ t: G.t, ty: ty + (human ? rand(-10, 10) : 0), py: yOf(G.pL), vy: G.vy });
@@ -1555,7 +1596,7 @@ function renderWorld() {
   tuneLayer('k', () => { if (!CONFIG.pxCandles || !(CONFIG.pxSize > 0) || PCTX) { drawCandles(); return; }   // K 线默认不像素化（像素化后太碎）
     CANDLE_SOLID = true; CANDLE_SEL = 'future'; pixelPass(drawCandles, kBoost(0.32)); CANDLE_SEL = 'past'; pixelPass(drawCandles); CANDLE_SEL = null; CANDLE_SOLID = false; });
   drawGridLabels();
-  pixelPass(() => { drawLanePrices(); drawOrigin(); drawGates(); drawItems(); drawSpikes(); drawClouds(); drawTrader(); drawTapCue(); drawParts(); });   // 这些按像素颗粒画，硬边
+  pixelPass(() => { drawLanePrices(); drawOrigin(); drawGates(); drawItems(); drawSpikes(); drawClouds(); drawTrader(); drawTapCue(); drawParts(); }); drawGateLabels();   // 这些按像素颗粒画，硬边
   if (!PLAYER_LATE) drawPlayer(); drawSuperFx();   // 主角和超级跳特效保持原样，不像素化
   pixelPass(() => both(nl, drawCourseRope, drawLaneLights));   // 航道边线、旗子、灯泡：像素硬边；边线光晕和灯泡光晕在 pixelPass 里另画成柔和的
   drawBubble(); drawCrosshair(); drawEraFront();
@@ -2671,7 +2712,7 @@ function drawSpikes() {
     ctx.save(); ctx.globalAlpha = sp.hit ? 0.3 : 1;
     if (LIGHT) { ctx.strokeStyle = 'rgba(34,48,74,0.15)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + 4, y1 + 5); ctx.lineTo(x + 4, y2 + 5); ctx.stroke(); }
     if (oa) {   // tileable shaft from the edge, the head's tip on the hit point (the head points down; flipped for an upward spike)
-      const k = 24 / 160, [ax, ay] = oa.C.obs.head, hw = 160 * k, sw = 48 * k, th = 256 * k, hy = y2 - dir * ay * k * 0.7;
+      const k = (sp.story ? 40 : 24) / 160, [ax, ay] = oa.C.obs.head, hw = 160 * k, sw = 48 * k * (sp.story ? 3 : 1), th = 256 * k, hy = y2 - dir * ay * k * 0.7;   // story pipes: a fat column, flappy-style
       ctx.save(); ctx.beginPath(); ctx.rect(x - sw, Math.min(y1, hy), sw * 2, Math.abs(hy - y1)); ctx.clip();
       for (let t = 0; t < Math.abs(hy - y1) + th; t += th - 0.5) ctx.drawImage(oa.shaft, x - sw / 2, dir > 0 ? y1 + t : y1 - t - th, sw, th);
       ctx.restore();
@@ -2686,9 +2727,34 @@ function drawSpikes() {
     if (!oa) { ctx.fillStyle = '#c23447'; ctx.beginPath(); ctx.arc(x, y2, 3, 0, 7); ctx.fill(); }
   }
 }
+const hudRect = () => CONFIG.uiCenterHud ? [VW / 2 - 170, 0, 340, MOBILE ? 130 : 205] : null;   // date / era chip / score block at the top centre
+function gateLabels() {   // where each visible story-pipe name goes; the trader's line steers clear of these
+  const out = []; ctx.save(); ctx.font = `700 ${MOBILE ? 15 : 19}px ${SANS}`;
+  const over = (a, r) => r && a[0] < r[0] + r[2] && a[0] + a[2] > r[0] && a[1] < r[1] + r[3] && a[1] + a[3] > r[1];
+  for (const sp of G.spikes) {
+    if (!sp.label || sp.hit || sp.gone) continue; const x = xOf(sp.k); if (x < -40 || x > VW + 20) continue;   // only once its pipe is on screen
+    const ln = lane(sp.k), y1 = yOf(lerp(ln.lo, ln.up, sp.from)), y2 = yOf(lerp(ln.lo, ln.up, sp.to));
+    const w = ctx.measureText(sp.label).width + 22, h = MOBILE ? 28 : 34, lx = clamp(x - w / 2, 8, VW - w - 8);
+    let ly = clamp((y1 + y2) / 2 - h / 2, 8, VH - h - 8);
+    for (const r of [hudRect(), G.toastR]) if (over([lx, ly, w, h], r)) ly = r[1] + r[3] + 8;   // never under the centre HUD or the top message: slide down past them
+    out.push({ t: sp.label, r: [lx, ly, w, h] });
+  }
+  ctx.restore(); return out;
+}
+function drawGateLabels() {   // v16: the event's name on its first pipe, like a headline nailed to it (drawn crisp, outside the pixel pass)
+  for (const l of G.trLines || []) {   // the trader's line too
+    ctx.save(); ctx.globalAlpha = l.a; ctx.font = l.font; woodPanel(l.bx, l.by, l.w, l.LH, 8);
+    ctx.fillStyle = P.ink; ctx.textAlign = 'left'; ctx.fillText(l.txt, l.bx + 11, l.by + l.LH * 0.67); ctx.restore();
+  }
+  for (const { t, r: [lx, ly, w, h] } of G.gateR || []) {
+    ctx.save(); ctx.font = `700 ${MOBILE ? 15 : 19}px ${SANS}`;
+    roundRect(lx + 3, ly + 3, w, h, 6, 'rgba(0,0,0,0.3)', null); roundRect(lx, ly, w, h, 6, '#22304a', '#e8475b');
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, lx + w / 2, ly + h * 0.7); ctx.restore();
+  }
+}
 function drawClouds() {
   for (const f of [...G.fud.filter(o => !o.txt), ...G.fud.filter(o => o.txt)]) {   // labelled blocks on top, so a label is never covered
-    if (f.hit) continue;
+    if (f.hit || f.npc) continue;   // the trader draws himself (drawTrader)
     const x = xOf(f.k); if (x < -60 || x > VW + 60) continue;
     const LF = `800 ${MOBILE ? 17 : 19}px ${SANS}`; if (f.txt && !f.lw) { ctx.font = LF; f.lw = ctx.measureText(f.txt).width + 34; }   // labels drawn bigger than the hit box (fudW), which stays as it was
     const y = fudY(f), w = f.txt ? Math.max(fudW(f), f.lw) : fudW(f), h = f.txt ? (MOBILE ? 30 : 32) : 22, wob = Math.sin(G.t * 3 + f.ph) * (f.txt ? 0.03 : 0.06);
@@ -2717,12 +2783,18 @@ function drawClouds() {
 }
 
 function drawTrader() {
-  for (const t of TRADER) {
+  G.gateR = gateLabels(); G.trLines = [];
+  const list = CONFIG.traderBlocks ? G.fud.filter(f => f.npc && !f.hit).map(f => [f.npc, f]) : TRADER.map(t => [t, null]);
+  for (const [t, nf] of list) {
     const x = xOf(t.k); if (x < -200 || x > VW + 200) continue;
-    let top = Infinity, low = -Infinity; for (let dk = -1.6; dk <= 1.6; dk += 0.4) { const L = lane(t.k + dk); top = Math.min(top, yOf(L.up)); low = Math.max(low, yOf(L.lo)); }   // stand clear of the rail nearby, so a steep wall never cuts through him
-    const minY = MOBILE ? 190 : 170; let y = Math.min(top - 50, VOL_TOP - 60);   // above the course; bubble top stays below both HUD plates
-    if (top - 50 < minY) { y = low + 40; if (y + 44 > VH - 70) continue; }   // no room above (phones, price near the top): stand under the course instead of skipping him; only skip when neither side fits
-    const edgeA = clamp(Math.min(x - 40, VW - 40 - x) / 90, 0, 1); if (edgeA <= 0) continue;   // slides in from the edge by fading, never half cut off
+    let y;
+    if (nf) y = fudY(nf) - 14;   // v16: in the lane, his body centred on the hit box
+    else {
+      let top = Infinity, low = -Infinity; for (let dk = -1.6; dk <= 1.6; dk += 0.4) { const L = lane(t.k + dk); top = Math.min(top, yOf(L.up)); low = Math.max(low, yOf(L.lo)); }   // stand clear of the rail nearby, so a steep wall never cuts through him
+      const minY = MOBILE ? 190 : 170; y = Math.min(top - 50, VOL_TOP - 60);   // above the course; bubble top stays below both HUD plates
+      if (top - 50 < minY) { y = low + 40; if (y + 44 > VH - 70) continue; }   // no room above (phones, price near the top): stand under the course instead of skipping him; only skip when neither side fits
+    }
+    const edgeA = nf ? 1 : clamp(Math.min(x - 40, VW - 40 - x) / 90, 0, 1); if (edgeA <= 0) continue;   // slides in from the edge by fading, never half cut off (in the lane he is solid: he is an obstacle)
     ctx.save(); ctx.globalAlpha = edgeA; ctx.translate(x, y);
     // he stands on a little floating soapbox with a megaphone, so he never looks like he's hanging in the air
     const bob = Math.sin(G.t * 2 + t.k) * 2; ctx.translate(0, bob);
@@ -2736,15 +2808,13 @@ function drawTrader() {
     ctx.fillStyle = '#f29a2e'; ctx.fillRect(-13, 10, 26, 5);                     // scarf
     ctx.restore();
     if (!CONFIG.uiTraderLine) continue;
-    ctx.font = `700 14px ${SANS}`;
-    const txt = '「' + t.say + '」', w = ctx.measureText(txt).width + 22;
+    ctx.font = `700 ${MOBILE ? 14 : 17}px ${SANS}`;
+    const txt = '「' + t.say + '」', w = ctx.measureText(txt).width + 22, LH = MOBILE ? 30 : 34;
     // he always gets his line: try beside him on the right, then the left, then under his soapbox; skip only a spot that would cover the top message, the rider's bubble or the screen edge
     const hit = (r, a) => r && a[0] < r[0] + r[2] && a[0] + a[2] > r[0] && a[1] < r[1] + r[3] && a[1] + a[3] > r[1];
-    const spot = [[x + 18, y - 38], [x - 18 - w, y - 38], [x - w / 2, y + 48]].find(([sx, sy]) => sx >= 16 && sx + w <= VW - 16 && sy >= 8 && !hit(G.toastR, [sx, sy, w, 30]) && !hit(G.bubbleR, [sx, sy, w, 30]));
+    const spot = [[x + 18, y - 38], [x - 18 - w, y - 38], [x - w / 2, y + 48]].find(([sx, sy]) => sx >= 16 && sx + w <= VW - 16 && sy >= 8 && !hit(G.toastR, [sx, sy, w, LH]) && !hit(G.bubbleR, [sx, sy, w, LH]) && !(G.gateR || []).some(g => hit(g.r, [sx, sy, w, LH])) && !hit(hudRect(), [sx, sy, w, LH]));
     if (!spot) continue;
-    const [bx, by] = spot;
-    ctx.save(); ctx.globalAlpha = edgeA; woodPanel(bx, by, w, 30, 8);
-    ctx.fillStyle = P.ink; ctx.textAlign = 'left'; ctx.fillText(txt, bx + 11, by + 20); ctx.restore();
+    const [bx, by] = spot; G.trLines.push({ txt, bx, by, w, LH, a: edgeA, font: ctx.font });   // drawn crisp after the pixel pass
   }
 }
 
@@ -3190,7 +3260,7 @@ function drawHUD() {
     for (const [t, c] of chips) { const cw = ctx.measureText(t).width + 20; roundRect(cx, 100, cw, 26, 13, c, null); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, cx + cw / 2, 118); cx += cw + 8; }
   }
   // one message at a time, top centre
-  const t0 = G.toasts[G.toasts.length - 1], t = t0 && (CONFIG.uiEvents || t0.kind === 'chapter' || t0.kind === 'storm' || t0.news) ? t0 : null;   // storm bulletins stay: the game pauses for them (Niq) G.toastR = null;
+  const t0 = G.toasts[G.toasts.length - 1], t = t0 && (CONFIG.uiEvents || t0.kind === 'chapter' || t0.kind === 'storm' || t0.kind === 'trader' || t0.news) ? t0 : null;   // storm bulletins stay: the game pauses for them (Niq) G.toastR = null;
   if (t) {
     let a = Math.min(1, t.t * 8, (t.life - t.t) * 6);   // quick in, quick out: never lingers half-transparent
     // phones: once read, a message over the top of the course steps back so the road ahead shows through
