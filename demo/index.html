@@ -614,7 +614,8 @@ const CONFIG = {
   roomPhone: 0.97,            // 手机同一手感下更难（0.96 只有 23%），单独放宽一点：36%→30%，和电脑持平
   dailyDays: 31,              // v15：最近这么多天用日 K（Niq：这个月 7 万跌到 4 万，周 K 看着很平）
   steep: 0.3,                 // v15：大跌前后镜头纵向拉近这么多（0.3 = 坡陡 1.4 倍），航道像素宽度不变；陡峭度按剧情分段，不再全局一个值
-  laneFlags: false,           // 航道边线上的小旗子（Luke：去掉）
+  laneFlags: false,
+  laneBulbs: false,           // 航道边线上的小彩灯（Luke：去掉）           // 航道边线上的小旗子（Luke：去掉）
   newsHold: 0.9,              // v15：风暴快讯弹出时，世界停这么多秒让人看清（Niq：新闻播报可以暂停一下游戏）
   zoomEarly: 0.85,            // the wild 2010–2013 years get more room; eased between 2014 and mid-2016
   band: 1,                    // 调试：只放大/缩小布林带航道（不动风暴安全通道），1 = 原样
@@ -2139,6 +2140,7 @@ function drawLaneLights() {
   if (LANE_ON()) drawRopeDiff(pts, (p, key) => p[key]);   // 不加垂坠波纹：波纹钉在屏幕上、航道在滚，看着就是边线在抖
   else { ctx.strokeStyle = 'rgba(244,233,208,0.75)'; ctx.lineWidth = 2.5;   // pale wire: reads on the dark sky
   for (const key of ['up', 'lo']) { ctx.beginPath(); pts.forEach((p, i) => { const sag = 0; i ? ctx.lineTo(p.x, p[key] + sag) : ctx.moveTo(p.x, p[key] + sag); }); ctx.stroke(); } }
+  PXBULBS = []; if (!CONFIG.laneBulbs) return;   // 2026-12-11 Luke：航道小彩灯也去掉，只留边线
   // bulbs fixed to the world, so they scroll with the chart
   const spacing = 28, phase = ((G.s * PXW) % spacing + spacing) % spacing;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
