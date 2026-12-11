@@ -2833,9 +2833,8 @@ function drawClouds() {
     } else if (sa) {   // V18: the storm's sign (80 px caps, stretched middle) held up by its sign-holder minion
       const im = sa.s, q = im.width / 480, cap = 80 * h / 160, bw = w + 12, bx = -bw / 2, hd = SIGN_HOLD(), sy = -h / 2 - 4, cq = sa.m.height;
       ctx.drawImage(sa.m, (4 + (Math.floor(G.t * 4 + f.ph) & 1)) * cq, 0, cq, cq, -hd / 2, sy + h - hd * 40 / 256 - 4, hd, hd);   // holder first, the sign over its raised hands
-      ctx.drawImage(im, 0, 0, 80 * q, im.height, bx, sy, cap, h);
-      ctx.drawImage(im, 80 * q, 0, 320 * q, im.height, bx + cap - 0.5, sy, bw - 2 * cap + 1, h);
-      ctx.drawImage(im, 400 * q, 0, 80 * q, im.height, bx + bw - cap, sy, cap, h);
+      ctx.save(); ctx.beginPath(); ctx.roundRect(bx, sy + h * 0.16, bw, h * 0.68, 5); ctx.clip();   // only the plain panel: the end caps carried two extra monsters (too busy)
+      ctx.drawImage(im, 96 * q, 0, 288 * q, im.height, bx, sy, bw, h); ctx.restore();
       ctx.translate(0, -4);   // the label rides on the sign
     } else if (oa && !f.txt) {   // plain chip: one of the chapter's four chunk silhouettes at 30 px
       const c = Math.floor(hash(f.k * 7.31 + f.f * 3.7) * 4) % 4, cw = oa.chunk.width / 2, chh = oa.chunk.height / 2;
@@ -3126,7 +3125,8 @@ function drawEraFx(fx, alpha) {
     else if (fx === 'dust') { if (i % 2) return; ctx.fillStyle = 'rgba(255,190,120,0.35)'; ctx.beginPath(); ctx.arc(xx, (y + Math.sin(G.t + f.d) * 10), f.r, 0, 7); ctx.fill(); }
     else if (fx === 'rain') { ctx.strokeStyle = 'rgba(120,125,160,0.35)'; ctx.lineWidth = 1; const yy = (y + G.t * 500 * f.v * 10) % VH; ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx - 4, yy + 12); ctx.stroke(); }
     else if (fx === 'sparkle') { const tw = Math.sin(G.t * 3 + i); if (tw < 0.75 || i % 3) return; ctx.fillStyle = i % 2 ? 'rgba(226,79,176,0.4)' : 'rgba(60,190,230,0.4)'; ctx.fillRect(xx - 1, y - 4, 2, 8); ctx.fillRect(xx - 4, y - 1, 8, 2); }
-    else if (fx === 'cash') { if (i % 2) return; const yy = (y + G.t * 60 * f.v * 10) % VH; ctx.save(); ctx.translate(xx, yy); ctx.rotate(Math.sin(G.t * 2 + i)); ctx.fillStyle = 'rgba(90,170,100,0.55)'; ctx.fillRect(-7, -4, 14, 8); ctx.restore(); }
+    else if (fx === 'cash') { return;   // 大放水 green bills removed (read as obstacles)
+      if (i % 2) return; const yy = (y + G.t * 60 * f.v * 10) % VH; ctx.save(); ctx.translate(xx, yy); ctx.rotate(Math.sin(G.t * 2 + i)); ctx.fillStyle = 'rgba(90,170,100,0.55)'; ctx.fillRect(-7, -4, 14, 8); ctx.restore(); }
     else if (fx === 'blizzard') { const yy = (y + G.t * 300 * f.v * 10) % VH; ctx.fillStyle = 'rgba(150,180,215,0.6)'; ctx.beginPath(); ctx.arc(xx, yy, f.r, 0, 7); ctx.fill(); }
     else { ctx.fillStyle = `rgba(140,165,200,${0.25 + f.r * 0.12})`; if (i % 2) return; ctx.beginPath(); ctx.arc(xx, (y + G.t * 20 * f.v * 10) % VH, f.r, 0, 7); ctx.fill(); }
   });
