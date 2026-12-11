@@ -567,10 +567,12 @@ const CONFIG = {
   laneFollow: 0.85,
   moveRoom: 1.7,              // extra corridor half-width per (decade/week) of price speed
   climbSafe: 200, diveSafe: 450,   // px/s (at 1x physics) the corridor edges may move: a held-tap climb is ~290, a dive ~660            // 0 = classic lagging Bollinger mid, 1 = corridor centred on the (lightly smoothed) price itself, so crashes and rallies are flown, not watched
-  room: 0.98,                 // v13 难度 +10%：拟人 bot 胜率 45%→40%（电脑）、47%→35%（手机）。难度旋钮：航道和风暴安全通道的宽度倍数（越小越难）
+  room: 0.96,                 // v14 难度再调高：拟人 bot 胜率 40%→30%（电脑）。难度旋钮：航道和风暴安全通道的宽度倍数（越小越难）
+  roomPhone: 0.97,            // 手机同一手感下更难（0.96 只有 23%），单独放宽一点：36%→30%，和电脑持平
   zoomEarly: 0.85,            // the wild 2010–2013 years get more room; eased between 2014 and mid-2016
 };
 const Q = new URLSearchParams(location.search);
+if (innerWidth < 700) CONFIG.room = CONFIG.roomPhone;   // decided once at load: the corridor widths are baked from it
 if (Q.has('room')) CONFIG.room = +Q.get('room'); if (Q.has('lf')) CONFIG.laneFollow = +Q.get('lf'); if (Q.has('mr')) CONFIG.moveRoom = +Q.get('mr'); if (Q.has('cs')) CONFIG.climbSafe = +Q.get('cs'); if (Q.has('ds')) CONFIG.diveSafe = +Q.get('ds');   // test harness
 const BOT = Q.has('bot') ? (Q.get('bot') || 'perfect') : null;
 
@@ -2418,9 +2420,9 @@ function drawClouds() {
 function drawTrader() {
   for (const t of TRADER) {
     const x = xOf(t.k); if (x < -200 || x > VW + 200) continue;
-    let top = Infinity; for (let dk = -1.6; dk <= 1.6; dk += 0.4) top = Math.min(top, yOf(lane(t.k + dk).up));   // stand clear of the highest point of the rail nearby, so a steep wall never cuts through him
-    const minY = MOBILE ? 190 : 170; if (top - 50 < minY) continue;                 // no room above the rail on this screen: skip rather than drop him into the lane
-    const y = Math.min(top - 50, VOL_TOP - 60);   // bubble top stays below both HUD plates
+    let top = Infinity, low = -Infinity; for (let dk = -1.6; dk <= 1.6; dk += 0.4) { const L = lane(t.k + dk); top = Math.min(top, yOf(L.up)); low = Math.max(low, yOf(L.lo)); }   // stand clear of the rail nearby, so a steep wall never cuts through him
+    const minY = MOBILE ? 190 : 170; let y = Math.min(top - 50, VOL_TOP - 60);   // above the course; bubble top stays below both HUD plates
+    if (top - 50 < minY) { y = low + 40; if (y + 44 > VH - 70) continue; }   // no room above (phones, price near the top): stand under the course instead of skipping him; only skip when neither side fits
     const edgeA = clamp(Math.min(x - 40, VW - 40 - x) / 90, 0, 1); if (edgeA <= 0) continue;   // slides in from the edge by fading, never half cut off
     ctx.save(); ctx.globalAlpha = edgeA; ctx.translate(x, y);
     // he stands on a little floating soapbox with a megaphone, so he never looks like he's hanging in the air
