@@ -689,6 +689,7 @@ const dayMs = (k) => Math.min(LAST_DAY, k <= KB ? LAST_DAY + 0.5 * DAY - k * DAY
 const ORIGIN_K = N - 0.5;
 const GENESIS = Date.parse('2009-01-03T00:00:00Z');
 const END_K = kOf('2009-01-03');
+const TITLE_K0 = END_K - 3, TITLE_K1 = ORIGIN_K + 6;   // title backdrop loops 2009 → mid-2010, the prologue (its art is inlined: no streamed chapter, no placeholder snow)
 const lg = Math.log10;
 
 // v15: steepness follows the story. Around each big crash the camera zooms in vertically (and the corridor keeps its pixel width),
@@ -1236,7 +1237,7 @@ function update(dt) {
   G.parts = G.parts.filter(p => p.t < p.life);
   if (G.bubble) { G.bubble.t += dt; if (G.bubble.t > G.bubble.life) G.bubble = null; }
   G.toasts.forEach(t => { t.t += dt; if (t.untilK != null && G.s < t.untilK) t.t = Math.max(t.t, t.life - 0.3); });   // a dated card leaves once the date is ~3 weeks behind, so it never reads as stale G.toasts = G.toasts.filter(t => t.t < t.life);
-  if (G.phase === 'title') { G.s -= dt * 1.2; if (G.s < 120 || G.s > 260) G.s = 260; const ln = lane(G.s); G.pL = lerp(G.pL, ln.mid, Math.min(1, dt * 2)); camera(dt); return; }
+  if (G.phase === 'title') { G.s -= dt * 1.2; if (G.s < TITLE_K1 || G.s > TITLE_K0) G.s = TITLE_K0; const ln = lane(G.s); G.pL = lerp(G.pL, ln.mid, Math.min(1, dt * 2)); camera(dt); return; }
   G.ui = (G.ui || []).filter(p => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; return p.t < p.life; });
   G.flash = Math.max(0, (G.flash || 0) - dt);
   if (G.phase === 'won') {                                            // finish: fireworks over the finish line
@@ -3587,7 +3588,7 @@ function togglePause() {
 }
 function goHome() {
   ['overOv', 'winOv', 'pauseOv'].forEach(hide); show('startOv');
-  G.phase = 'title'; G.paused = false; G.s = 260; G.toasts = []; G.parts = [];
+  G.phase = 'title'; G.paused = false; G.s = TITLE_K0; G.toasts = []; G.parts = [];
   document.getElementById('pauseBtn').hidden = true; document.getElementById('pauseBtn').textContent = '暂停';
   document.getElementById('hint').style.opacity = 0;
 }
