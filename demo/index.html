@@ -503,6 +503,47 @@ const FACTS = [
   v => !v.price && fill(pick(['那时候比特币还没有价格，你却已经爆仓了，这也是一种开创。', '那天连交易所都还没有，你是怎么爆仓的？']), v),
 ];
 
+
+// ---------------- 个人操作画像（每局只属于你的那一句）----------------
+// [优先级, 条件, 文案]：越少见的操作越优先；文案至少带一个这局自己的数字
+const PROFILE = [
+  // 本机历史：第几次、同一个死法死了几次、和上一局比
+  [9, v => v.causeN >= 3 && v.deathName, ['这是你第 {causeN} 次死在「{deathName}」，它应该给你发会员卡。', '「{deathName}」第 {causeN} 次送你走，你俩是不是有什么私人恩怨？', '同一个坑，第 {causeN} 次。历史不会重演，但你会。']],
+  [8, v => v.tryN >= 5 && v.prevYears != null && v.yearsBack < v.prevYears - 1, ['第 {tryN} 次了，这局比上一局还少飞了 {lessYears} 年，越练越回去了。', '第 {tryN} 局，比上局倒退 {lessYears} 年，你在玩的是反向时光机。']],
+  [8, v => v.tryN >= 2 && v.bestYears > 0 && v.yearsBack > v.bestYears + 0.3, ['比你之前最远多飞了 {moreYears} 年，新纪录，然后照样爆仓。', '个人新高！多活了 {moreYears} 年，市场照样没放过你。']],
+  [7, v => v.tryN >= 8, ['这已经是你第 {tryN} 局了，你对时间线的执念令人感动。', '第 {tryN} 次出发，韭菜的复利就是这么来的。']],
+  [6, v => v.tryN === 1 && v.yearsBack < 3, ['第一局就交代在这，欢迎来到加密世界。', '新手第一局，市场给你上了第一课。']],
+  // 死前那一下
+  [4, v => v.hitGap != null && v.hitGap < 2.2, ['最后两刀只隔了 {hitGap} 秒，连止损单都来不及挂。', '{hitGap} 秒内连吃两刀，这就是瀑布。']],
+  [7, v => v.lastFlapAgo != null && v.lastFlapAgo > 2.5 && v.kind === 'bottom', ['死前 {lastFlapAgo} 秒一下都没点，你是看着它跌穿的。', '最后 {lastFlapAgo} 秒手离开了屏幕，躺平式抄底。']],
+  [7, v => v.lastFlapAgo != null && v.lastFlapAgo < 0.4 && v.kind === 'top', ['撞上去之前 {lastFlapAgo} 秒你还在点，追高追到了天花板。', '最后一下点得太狠，直接把自己送上了上轨。']],
+  [6, v => v.lastFlapAgo != null && v.lastFlapAgo > 2.5 && v.kind === 'fud', ['死前 {lastFlapAgo} 秒没动，眼睁睁看着它砸过来。']],
+  [6, v => v.firstHitSec != null && v.firstHitSec < 6, ['开局第 {firstHitSec} 秒就挨了第一下，出师未捷。', '{firstHitSec} 秒就见血，你的风控是摆设。']],
+  [6, v => v.sameHits >= 3, ['全局 {sameHits} 次都栽在「{deathName}」上，专一。', '「{deathName}」打了你 {sameHits} 次，它比你更懂你。']],
+  // 飞行习惯
+  [6, v => v.hiShare >= 45, ['{hiShare}% 的时间贴着上沿飞，你天生就是追高的命。', '全程 {hiShare}% 都在顶上，恐高的人看了都腿软。']],
+  [6, v => v.loShare >= 45, ['{loShare}% 的时间贴着下沿飞，抄底抄成了习惯。', '{loShare}% 的时间在底部趴着，你是在找支撑位吗？']],
+  [5, v => v.midShare >= 75 && v.sec > 20, ['{midShare}% 的时间都在航道正中，稳是真稳，倒也是真倒。', '走中间的人，往往死于意外。你在中间待了 {midShare}%。']],
+  [6, v => v.idleMax >= 3, ['最长有 {idleMax} 秒一下都没点，那几秒你在想什么？', '中途发呆了 {idleMax} 秒，市场可不等人。']],
+  [6, v => v.burst >= 7, ['一秒内最多点了 {burst} 下，手指比 K 线抖得还厉害。', '1 秒狂点 {burst} 下，你这不是操作，是恐慌。']],
+  [5, v => v.supers >= 3, ['大喷了 {supers} 次，梭哈型选手。', '{supers} 次超级喷气，每一次都像在加杠杆。']],
+  [4, v => v.burst <= 2 && v.flaps > 8, ['点屏节奏稳得像定投，每秒最多 {burst} 下。可惜定投也会遇到爆仓。']],
+];
+const PROF_SEEN = (() => { try { return JSON.parse(localStorage.getItem('btcRewindSeen') || '[]'); } catch (e) { return []; } })();
+function profileLine(v) {
+  let ok = PROFILE.filter(([, c]) => { try { return c(v); } catch (e) { return false; } });
+  if (!ok.length) return '';
+  const hist = ok.filter(x => x[0] >= 7), beh = ok.filter(x => x[0] < 7);
+  if (hist.length && beh.length) ok = Math.random() < 0.4 ? hist : beh;   // 历史类和操作类轮着来，重玩时不会每局都是「第 N 次」
+  const top = Math.max(...ok.map(x => x[0]));
+  let lines = ok.filter(x => x[0] >= top - 1).flatMap(x => x[2]);
+  const fresh = lines.filter(l => !PROF_SEEN.includes(l)); if (fresh.length) lines = fresh;   // 最近出现过的句子先不用
+  const line = pick(lines);
+  PROF_SEEN.push(line); while (PROF_SEEN.length > 12) PROF_SEEN.shift();
+  try { localStorage.setItem('btcRewindSeen', JSON.stringify(PROF_SEEN)); } catch (e) {}
+  return fill(line, v);
+}
+
 function facts(v) { const out = shuffle(FACTS).map(f => f(v)).filter(Boolean); return out[0] || ''; }
 function jabs(v, n) {
   const ok = shuffle(JABS.filter(([c]) => { try { return c(v); } catch (e) { return false; } }));
@@ -520,6 +561,8 @@ function enrich(v) {
     v.chg = pct(v.weekChg); v.price = usd(v.price);
   }
   v.nowPrice = usd(v.nowPrice);
+  if (v.prevYears != null) v.lessYears = Math.max(0.1, +(v.prevYears - v.yearsBack).toFixed(1));
+  if (v.bestYears) v.moreYears = Math.max(0.1, +(v.yearsBack - v.bestYears).toFixed(1));
   if (v.near) { v.nearName = v.near.name; v.nearW = Math.max(1, Math.round(v.near.weeks)); }
   return v;
 }
@@ -644,7 +687,8 @@ window.Story = {
     const g = v.gateM && DEATH['g-' + v.gateM.replace('mon-', '')];
     const pool = g ? g : v.npc ? DEATH.npc : !v.price ? (v.kind === 'fud' ? DEATH['pre-fud'] : DEATH.pre) : v.spike && Math.random() < 0.6 ? DEATH.spike : v.kind === 'fud' ? (DEATH[v.stormKey] || DEATH.bottom) : v.kind === 'top' ? DEATH.top : DEATH.bottom;
     const [headline] = personalize([pick(pool)], v, LEADS_DEATH.filter(l => (v.price || !PX.test(l)) && (v.flaps > 0 || !l.includes('{flaps}'))));
-    return { headline, jabs: jabs(v, 2), fact: facts(v) };
+    const me = profileLine(v), js = jabs(v, 2);
+    return { headline, jabs: me ? [me, js[0]].filter(Boolean) : js, fact: facts(v) };
   },
   win(v) {
     enrich(v);
@@ -1216,7 +1260,7 @@ function resetRun(fromK = END_K, keepScore = false) {
   const ln = lane(fromK - 0.01);
   G.V = targetV(fromK); G.camL = ln.mid; G.pL = ln.mid; G.vy = 0;
   G.hearts = CONFIG.hearts; G.inv = 1.5; G.shield = 0; G.magnet = 0; G.updraft = 0; G.eraGot = 0; G.bank = 0; G.heals = 0; G.slow = 1; G.jelly = 0; G.jellyV = 0; G.puff = 0; G.cd = 0; G.flapReq = false; G.flaps = 0;
-  if (!keepScore) Object.assign(G, { movesDone: [], score: 0, coins: 0, gates: 0, bestCombo: 0, continued: false, laneHits: 0, fudHits: 0, giftsGot: 0, hitList: [], missedList: [], shieldsGot: 0, magnetsGot: 0, missed: 0, runTime: 0, flaps: 0 });
+  if (!keepScore) Object.assign(G, { movesDone: [], score: 0, coins: 0, gates: 0, bestCombo: 0, continued: false, laneHits: 0, fudHits: 0, giftsGot: 0, hitList: [], missedList: [], shieldsGot: 0, magnetsGot: 0, missed: 0, runTime: 0, flaps: 0, beh: { hi: 0, lo: 0, mid: 0, idleMax: 0, burst: 0, taps: [], supers: 0 } });
   G.combo = 0; G.comboT = 0; G.bubble = null; G.ui = []; G.flash = 0; G.hitStop = 0; G.newsHold = 0; G.toasts = []; G.parts = []; G.fired = new Set(); G.log = []; perceived.length = 0; botHold = false; botNext = 0; botAim = 0; G.lastFlapT = -9;
   buildItems();
   G.items.forEach(it => { if (it.k > fromK && it.type !== 'gift') { it.got = true; it.done = true; } });
@@ -1252,8 +1296,17 @@ function showBest() {
   el.textContent = !b ? '' : b.won ? `已通关 · 最佳 ${b.score}` : `最远 ${dateAt(b.k)} · 最佳 ${b.score}`;
 }
 showBest();
+// 本机历史（只存在本机，不上传）：第几次玩、每种死法死过几次、上一局飞了多远
+function loadHist() { try { return JSON.parse(localStorage.getItem('btcRewindHist') || 'null') || { n: 0, causes: {}, last: null, best: 0 }; } catch (e) { return { n: 0, causes: {}, last: null, best: 0 }; } }
+function saveHist(won) {
+  if (BOT) return;
+  const h = loadHist(), L = G.hitList || [], c = won ? '' : (L[L.length - 1] || {}).cause || '', yb = (dayMs(G.s) - GENESIS) / (365.25 * DAY);
+  G.histPrev = { n: h.n, causeN: c ? (h.causes[c] || 0) : 0, last: h.last, best: h.best };
+  h.n++; if (c) h.causes[c] = (h.causes[c] || 0) + 1; h.last = +yb.toFixed(1); h.best = Math.max(h.best || 0, h.last);
+  try { localStorage.setItem('btcRewindHist', JSON.stringify(h)); } catch (e) {}
+}
 function gameOver() {
-  saveBest(false);
+  saveBest(false); saveHist(false);
   G.phase = 'over'; G.overT = 0; G.spin = 0; G.vy = -260; document.getElementById('hint').style.opacity = 0; sfx('hurt'); document.getElementById('pauseBtn').hidden = true;
   const c = dailyClose(dayMs(G.s));
   document.getElementById('overSub').textContent = `你停在了 ${dateAt(G.s)}` + (c ? ` · 当天收盘 ${fmtPrice(c)}` : '');
@@ -1262,7 +1315,7 @@ function gameOver() {
   setTimeout(() => show('overOv'), 1100);
 }
 function win() {
-  G.phase = 'won'; G.wonT = 0; document.getElementById('hint').style.opacity = 0; if (!CONFIG.flappyScore) G.score += 500 + G.hearts * 100; saveBest(true); sfx('win'); document.getElementById('pauseBtn').hidden = true;
+  G.phase = 'won'; G.wonT = 0; document.getElementById('hint').style.opacity = 0; if (!CONFIG.flappyScore) G.score += 500 + G.hearts * 100; saveBest(true); saveHist(true); sfx('win'); document.getElementById('pauseBtn').hidden = true;
   burst(xOf(0), yOf(lane(0).mid), '#ffc94a', 80, 420);
   document.getElementById('winStats').innerHTML = statsHTML();
   const rb = document.getElementById('rewardBox');
@@ -1337,11 +1390,11 @@ function update(dt) {
     G.flapReq = false;
     if (G.superReq) {
       G.superReq = false; G.superFx = 0.7; G.cd = C.flapCooldown; G.lastFlapT = G.t; G.puff = 0.3;
-      G.vy = -C.flap * PHYS * Math.sqrt(C.superMul) * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1;
+      G.vy = -C.flap * PHYS * Math.sqrt(C.superMul) * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1; if (G.beh) G.beh.supers++;
       sfx('gate'); buzz(25); burst(PX, yOf(G.pL), '#ffd27a', 40, 420);
       for (let i = 0; i < 28; i++) G.parts.push({ x: PX - 10 + rand(-6, 6), y: yOf(G.pL) + 12, vx: rand(-60, 60), vy: rand(260, 520), life: rand(0.35, 0.7), t: 0, color: Math.random() < 0.5 ? '#fff3c4' : '#ffb03a', r: rand(2.5, 5), glow: true });
     } else if (G.cd <= 0) {
-      G.vy = -C.flap * PHYS * (G.updraft > 0 ? 1.22 : 1); G.lastFlapT = G.t; G.cd = C.flapCooldown; G.puff = 0.16; G.jellyV = (G.jellyV || 0) + 7; G.flaps = (G.flaps || 0) + 1; if (G.flaps === 3) document.getElementById('hint').style.opacity = 0; sfx('puff');
+      G.vy = -C.flap * PHYS * (G.updraft > 0 ? 1.22 : 1); G.lastFlapT = G.t; G.cd = C.flapCooldown; G.puff = 0.16; G.jellyV = (G.jellyV || 0) + 7; G.flaps = (G.flaps || 0) + 1; if (G.beh) { const tp = G.beh.taps; tp.push(G.t); while (tp.length && G.t - tp[0] > 1) tp.shift(); G.beh.burst = Math.max(G.beh.burst, tp.length); } if (G.flaps === 3) document.getElementById('hint').style.opacity = 0; sfx('puff');
       for (let i = 0; i < 12; i++) G.parts.push({ x: PX - 12, y: yOf(G.pL) + 10, vx: -rand(30, 140), vy: rand(80, 220), life: rand(0.25, 0.5), t: 0, color: Math.random() < 0.5 ? '#ffd27a' : '#ff8a3d', r: rand(2, 4), glow: true });
     } else {     // tapping too fast: the pack sputters
       G.parts.push({ x: PX + 18, y: yOf(G.pL) + 10, vx: rand(20, 50), vy: rand(-10, 10), life: 0.6, t: 0, color: 'rgba(230,235,255,0.5)', r: 4, smoke: true });
@@ -1357,6 +1410,7 @@ function update(dt) {
   G.heartPop = Math.max(0, (G.heartPop || 0) - dt); G.inv = Math.max(0, G.inv - dt); G.shake = Math.max(0, G.shake - dt * 3); G.wipe = Math.max(0, (G.wipe || 0) - dt); G.magnet = Math.max(0, (G.magnet || 0) - dt); G.updraft = Math.max(0, (G.updraft || 0) - dt);
 
   const ln = lane(G.s), upY = yOf(ln.up), loY = yOf(ln.lo), HB = R * 0.55;   // forgiving hitbox
+  if (G.beh && G.phase === 'play') { const f = (py - upY) / Math.max(1, loY - upY), b = G.beh; f < 0.3 ? b.hi += dt : f > 0.7 ? b.lo += dt : b.mid += dt; b.idleMax = Math.max(b.idleMax, G.t - Math.max(0, G.lastFlapT)); }   // 操作画像：贴上沿/贴下沿/居中的时间、最长不点屏
   if (py - HB < upY || py + HB > loY) {
     const top = py - HB < upY;
     G.pL = top ? ln.up - (R + 10) / ppl() : ln.lo + (R + 10) / ppl();
@@ -1466,7 +1520,7 @@ function hurt(why, kind, storm) {
   if (G.inv > 0) return;
   G.lastHit = { why, kind, storm, top: why.includes('上轨') };
   G.log.push(dateAt(G.s) + ' ' + why);
-  (G.hitList = G.hitList || []).push({ date: dateAt(G.s), why, hearts: G.hearts - 1 }); kind === 'lane' ? G.laneHits++ : G.fudHits++;
+  (G.hitList = G.hitList || []).push({ date: dateAt(G.s), why, hearts: G.hearts - 1, t: G.t, flapAgo: G.t - G.lastFlapT, cause: storm && storm.short || why }); kind === 'lane' ? G.laneHits++ : G.fudHits++;
   if (!CONFIG.infiniteHearts) G.hearts--; G.hitT = G.t; G.inv = 1.8; G.shake = 0.45; G.jellyV = (G.jellyV || 0) - 10; G.combo = 0; sfx('hurt');
   G.hitStop = 0.07; G.flash = 0.35;                                    // a beat of freeze + a red edge flash
   { const rw = MOBILE ? 118 : 132, hx = VW - rw - 12 + 24 + G.hearts * 28, hy = (MOBILE ? 56 : 52) + 22;   // the lost heart breaks apart
@@ -3567,6 +3621,11 @@ function storyCtx() {
       return { minHearts: L.length ? Math.min(...L.map(x => x.hearts)) : 3, worstDate: worst && worst.date, worstWhy: worst && why(worst),
         firstDate: f && f.date, firstWhy: f && why(f), lastDate: l && l !== f ? l.date : null, lastWhy: l && why(l),
         missedName: (G.missedList || [])[0] || '某次减半' }; })(),
+    ...(() => { const b = G.beh || { hi: 0, lo: 0, mid: 0, idleMax: 0, burst: 0, supers: 0 }, tot = b.hi + b.lo + b.mid || 1, L = G.hitList || [], l = L[L.length - 1] || {}, p = L[L.length - 2], P = G.histPrev || {};
+      const same = l.cause ? L.filter(x => x.cause === l.cause).length : 0;
+      return { hiShare: Math.round(b.hi / tot * 100), loShare: Math.round(b.lo / tot * 100), midShare: Math.round(b.mid / tot * 100), idleMax: +b.idleMax.toFixed(1), burst: b.burst, supers: b.supers,
+        lastFlapAgo: l.flapAgo != null ? +l.flapAgo.toFixed(1) : null, hitGap: p ? +(l.t - p.t).toFixed(1) : null, firstHitSec: L[0] ? Math.round(L[0].t) : null, sameHits: same, deathName: (l.cause || '').replace(/^撞上|^跌穿/, ''),
+        tryN: (P.n || 0) + 1, causeN: (P.causeN || 0) + 1, prevYears: P.last, bestYears: P.best || 0, chapterName: (CHAPTERS[chapterIndex(G.s)] || {}).name || '' }; })(),
     yearsBack: (ms - GENESIS) / (365.25 * DAY), yearsLeft: (Date.parse('2026-12-02') - ms) / (365.25 * DAY),   // yearsBack = years flown since genesis
   };
 }
