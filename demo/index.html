@@ -812,10 +812,15 @@ const TRADER = [
 ];
 // v16: story gates. Each real (non-storm) blow-up between the big storms becomes a short run of flappy pipes, the event's name
 // on the first one. Dates are when it happened; none falls inside a storm's aftermath window or on a halving gate.
+const ART_PENDING = new Set(['mon-bug', 'p00-doubt']);   // V19 art Codex has not delivered yet: not requested (no 404s); until then the old/nearest art stands in
+const PRO_ART = 'p00-doubt';   // V19: the prologue's own minions (no storm: nobody cared yet)
+// 序章的「没人信」：2009 年，论坛和邮件列表里的质疑，零星漂在航道两边，中间永远留着宽路（教学段，不暂停不播报）
+const PRO_DOUBT = [['2009-03-01', 0.25, ''], ['2009-05-31', 0.75, '没人用'], ['2009-08-30', 0.25, '骗局？'], ['2009-11-29', 0.75, '玩具钱']];   // 13 weeks apart: the prologue's axis is compressed (~18 px a week), so this is ~230 px between them
 const STORM_ART = ['s01-gox-hack', 's02-five-dept', 's03-gox-collapse', 's04-ico-ban', 's05-hash-war', 's06-312', 's07-519', 's08-luna', 's09-ftx', 's10-85-flash', 's11-1010'];   // same order as STORMS
-const MONSTERS = ['mon-hacker', 'mon-regulator', 'mon-fork', 'mon-bankrun', 'mon-crash', 'npc-trader'];
+const MONSTERS = ['mon-bug', 'mon-hacker', 'mon-regulator', 'mon-fork', 'mon-bankrun', 'mon-crash', 'npc-trader'];
 const STORY_GATES = [
-  { d: '2010-08-15', t: '溢出漏洞 · 凭空 1840 亿枚', n: 1, m: 'mon-hacker' },
+  { d: '2010-07-28', t: 'OP_RETURN 漏洞 · 谁的币都能花', n: 1, m: 'mon-bug' },
+  { d: '2010-08-15', t: '溢出漏洞 · 凭空 1840 亿枚', n: 1, m: 'mon-bug' },
   { d: '2012-09-04', t: 'Bitfloor 被盗 2.4 万 BTC', n: 1, m: 'mon-hacker' },
   { d: '2013-10-02', t: 'Silk Road 被查封', n: 2, m: 'mon-regulator' },
   { d: '2016-08-02', t: 'Bitfinex 被盗 12 万 BTC', n: 2, m: 'mon-hacker' },
@@ -1040,6 +1045,7 @@ function buildItems() {
     }
     if (sg.heal) G.items.push({ type: 'heart', k: k0 - sg.n * CONFIG.gateEvery - 2, f: 0.5 });
   }
+  for (const [d, f, txt] of PRO_DOUBT) G.fud.push({ chip: true, k: kOf(d), f, ph: rand(0, 6.28), art: PRO_ART, ...(txt ? { txt } : {}) });
   if (CONFIG.traderBlocks) TRADER.forEach((t, i) => G.fud.push({ npc: t, k: t.k, f: lane(t.k - 1).mid > lane(t.k + 1).mid ? 0.84 : 0.16, ph: rand(0, 6.28), w: 40 }));   // he floats in the lane, bobbing; fly past above or below him
 }
 // Fairness pass (v15): just before an obstacle scrolls in, make sure the column it sits in still leaves the rider a window
@@ -1436,7 +1442,7 @@ function bot(dt) {
     if (dx > -hw - 12 && dx < (human ? 240 : 320) * HSC) {   // look-ahead in weeks, not pixels
       const fl = lane(f.k), cy = fudY(f), top = yOf(fl.up), bot = yOf(fl.lo);
       const fh = f.npc ? fudH(f) + 0.045 * (bot - top) + 6 : 20;   // the trader is taller and bobs
-      if (f.npc) { ty = yOf(lerp(ln.lo, ln.up, f.f > 0.5 ? 0.4 : 0.6)); break; }   // he stands near one rail: lean to the far side as he arrives, in the lane's own fractions (his lane can sit far off-screen while he is still ahead)
+      if (f.npc || f.art) { ty = yOf(lerp(ln.lo, ln.up, f.f > 0.5 ? 0.4 : 0.6)); break; }   // rail-hugging obstacles: just lean to the far side   // he stands near one rail: lean to the far side as he arrives, in the lane's own fractions (his lane can sit far off-screen while he is still ahead)
       ty = (cy - top) > (bot - cy) ? (top + cy - fh) / 2 : (cy + fh + bot) / 2; break;
     }
   }
@@ -2292,8 +2298,8 @@ const V6 = window.__V6 = { meta: window.V6_META || null, im: {}, st: {}, ready: 
   V6.get = (k) => inl[k] ? load(k, inl[k]) : get(k);   // a released one-shot sheet comes back when a new run needs it
   const mkTiles = () => { for (const [ch, c] of Object.entries(V6.meta.chapters)) for (const [n, [width, height, spans]] of Object.entries(c.tiles || {})) V6.im[`${ch}/${n}`] = { T: true, width, height, tiles: spans.map(([x, w], j) => ({ x, w, k: `${ch}/${n}.t${j}` })) }; };
   const go = async () => { mkTiles(); if (V6.meta.G01) ['rise', 'fall', 'hit', 'jet-compress'].forEach(n => { if (!inl[`G01/${n}`]) load(`G01/${n}`, `${B}G01/${n}.webp`); });
-    MONSTERS.forEach(n => load(`G01/${n}`, inl[`G01/${n}`] || `${B}G01/${n}.webp`));
-    STORM_ART.forEach(n => [`S18/${n}`, `S18/${n}-sign`].forEach(k => inl[k] ? load(k, inl[k]) : get(k)));   // streamed with retries (a dropped request must not leave a storm without art)   // V18: each storm's own minions + sign   // V17 event monsters + the trader: 8 cells of 128 px, feet 12 px above the bottom
+    MONSTERS.filter(n => !ART_PENDING.has(n)).forEach(n => load(`G01/${n}`, inl[`G01/${n}`] || `${B}G01/${n}.webp`));
+    [...STORM_ART, PRO_ART].filter(n => !ART_PENDING.has(n)).forEach(n => [`S18/${n}`, `S18/${n}-sign`].forEach(k => inl[k] ? load(k, inl[k]) : get(k)));   // streamed with retries (a dropped request must not leave a storm without art)   // V18: each storm's own minions + sign   // V17 event monsters + the trader: 8 cells of 128 px, feet 12 px above the bottom
     const E = Object.entries(V6.meta.chapters);
     for (const [ch, c] of E) { await fetchCh(scene(ch, c)); V6.ready[ch] = true; }
     for (const [ch, c] of E) await fetchCh(sheets(ch, c)); };
@@ -2735,6 +2741,7 @@ function drawItems() {
 
 // V11 obstacle art: each chapter's own spike / block / chunk (assets/v6/<ch>/obs-*, stored at 3/8 of Codex's size); hit boxes unchanged
 function stormArt(f) {   // V18: the storm this chip belongs to (or the nearest one) and its minion sheet + sign
+  if (f.art && V6.im[`S18/${f.art}`] && V6.im[`S18/${f.art}-sign`]) return { m: V6.im[`S18/${f.art}`], s: V6.im[`S18/${f.art}-sign`] };   // V19 prologue set
   let i = f.storm ? STORMS.indexOf(f.storm) : -1;
   if (i < 0) { let best = 1e9; STORMS.forEach((st, j) => { const d = Math.abs(st.k - f.k); if (d < best) { best = d; i = j; } }); }
   const n = STORM_ART[i], m = n && V6.im[`S18/${n}`], s = n && V6.im[`S18/${n}-sign`];
