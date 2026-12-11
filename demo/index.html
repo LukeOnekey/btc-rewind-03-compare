@@ -869,10 +869,14 @@ if (PCTX) for (const fn of ['fillText', 'strokeText']) PCTX[fn] = function (t, x
 };
 let VW = 0, VH = 0, DPR = 1, PXW = 24, PX = 0, MOBILE = false, PHYS = 1, HSC = 1, HIT = 1;   // PHYS/HSC: scale physics & hitboxes so every screen size plays the same
 let ZF = 1, CH_TOP = 0, CH_BOT = 0, VOL_TOP = 0, VOL_BOT = 0, CY = 0;
+// 画布分辨率：显卡填像素是卡顿的主因（2880×1720 一帧要画好几层全屏图）。背景美术本身铺满屏幕时还不到 1:1，
+// 超过 1.5 倍的高清几乎看不出来，所以按总像素预算在 2 / 1.5 / 1 三档里取最高的一档（取整档，像素层的颗粒才不会大小不一）；
+// 真机上连续掉帧时再自动往下降一档（只降不升）。
+const DPR_STEPS = [2, 1.5, 1], PX_BUDGET = 3.0e6; let DPR_MAX = 2;
 function resize() {
-  DPR = Math.min(2, window.devicePixelRatio || 1);
   VW = innerWidth; VH = innerHeight;
   if (Q.has('vw')) { VW = +Q.get('vw'); VH = +Q.get('vh'); }      // test harness: fixed virtual size
+  { const dev = Math.min(DPR_MAX, window.devicePixelRatio || 1); DPR = DPR_STEPS.find(d => d <= dev && VW * VH * d * d <= PX_BUDGET) || 1; if (dev < 1) DPR = dev; }
   MOBILE = VW < 700; GAP = (MOBILE ? 0.22 : 0.228) * CONFIG.room;   // phones ran ~45% vs desktop ~36% for the human bot; this brings them level
   cv.width = VW * DPR; cv.height = VH * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (pcv) { const GW = +Q.get('pxw') || 640; PS = Math.max(2, Math.ceil(Math.max(VW / GW, VH / (GW * 9 / 16))));   // cover the 640x360 pixelcore world frame
@@ -1528,22 +1532,34 @@ function posterize(g, w, h, keepAlpha) {
 // 文字不跟着变粗颗粒：画的时候先记下来，放大贴回后再用像素字体清楚地写上去。
 let PXL_CV = null, PXL = null, CANDLE_SEL = null, CANDLE_SOLID = false; const PXL_TXT = [], PXL_GLOW = [];
 function glowOut(fn) { PXL_GLOW.push({ fn, m: PXL.getTransform(), ga: PXL.globalAlpha, gco: PXL.globalCompositeOperation }); }
+// 硬边阈值用 SVG 滤镜在显卡上做（以前每帧 getImageData 把整张画布读回 CPU 逐像素处理，一帧两次，占了一半以上的渲染时间）
+const PX_HARD = (() => { try {
+  const t = CONFIG.pxCut / 255, n = 16, tv = [...Array(n).keys()].map(i => (i / n >= t ? 1 : 0)).join(' ');
+  const d = document.createElement('div'); d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  d.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><filter id="pxHard" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="discrete" tableValues="${tv}"/></feComponentTransfer></filter></svg>`;
+  document.body.appendChild(d); const c = document.createElement('canvas').getContext('2d'); return 'filter' in c ? 'url(#pxHard)' : null;
+} catch (e) { return null; } })();
+let PXH_CV = null, HALO_CV = null;
 function pixelPass(draw, alpha = 1) {
   const k = (CONFIG.pxSize || 0) * DPR;
   if (PCTX || k <= 1) { draw(); return; }
   const target = ctx, tc = target.canvas, w = Math.ceil(tc.width / k), h = Math.ceil(tc.height / k);
-  if (!PXL_CV) { PXL_CV = document.createElement('canvas'); PXL = PXL_CV.getContext('2d', { willReadFrequently: true });
+  if (!PXL_CV) { PXL_CV = document.createElement('canvas'); PXL = PXL_CV.getContext('2d', PX_HARD ? {} : { willReadFrequently: true });   // GPU canvas when the filter does the hard edge
     for (const fn of ['fillText', 'strokeText']) PXL[fn] = function (t, x, y, mw) { PXL_TXT.push({ fn, t, x, y, mw, m: this.getTransform(), font: this.font, fs: this.fillStyle, ss: this.strokeStyle, lw: this.lineWidth, lj: this.lineJoin, al: this.textAlign, bl: this.textBaseline, ga: this.globalAlpha }); }; }
   if (PXL_CV.width !== w || PXL_CV.height !== h) { PXL_CV.width = w; PXL_CV.height = h; }
   PXL.setTransform(1, 0, 0, 1, 0, 0); PXL.globalAlpha = 1; PXL.globalCompositeOperation = 'source-over'; PXL.filter = 'none'; PXL.clearRect(0, 0, w, h);
   const m = target.getTransform(); PXL.setTransform(m.a / k, m.b / k, m.c / k, m.d / k, m.e / k, m.f / k); PXL.imageSmoothingEnabled = true;
   PXL_TXT.length = 0; PXL_GLOW.length = 0; ctx = PXL; try { draw(); } finally { ctx = target; }
   // 硬边：每个像素要么画、要么不画，没有抗锯齿留下的半透明毛边（颜色本来就是不预乘的，直接把透明度拉满即可）
-  const im = PXL.getImageData(0, 0, w, h), d = im.data;
-  for (let i = 3; i < d.length; i += 4) d[i] = d[i] < CONFIG.pxCut ? 0 : 255;
-  PXL.putImageData(im, 0, 0);
+  let src = PXL_CV;
+  if (!PX_HARD) { const im = PXL.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 3; i < d.length; i += 4) d[i] = d[i] < CONFIG.pxCut ? 0 : 255;
+    PXL.putImageData(im, 0, 0); }
+  else {   // the hard-alpha filter runs on the small canvas (1/16 of the pixels), then that is scaled up
+    if (!PXH_CV) PXH_CV = document.createElement('canvas'); if (PXH_CV.width !== w || PXH_CV.height !== h) { PXH_CV.width = w; PXH_CV.height = h; }
+    const hx = PXH_CV.getContext('2d'); hx.setTransform(1, 0, 0, 1, 0, 0); hx.clearRect(0, 0, w, h); hx.filter = PX_HARD; hx.drawImage(PXL_CV, 0, 0); hx.filter = 'none'; src = PXH_CV; }
   target.save(); target.setTransform(1, 0, 0, 1, 0, 0); target.globalAlpha = alpha; target.globalCompositeOperation = 'source-over'; target.filter = 'none'; target.imageSmoothingEnabled = false;
-  target.drawImage(PXL_CV, 0, 0, w, h, 0, 0, w * k, h * k);
+  target.drawImage(src, 0, 0, w, h, 0, 0, w * k, h * k);
   for (const g of PXL_GLOW) { const t = g.m; target.save(); target.setTransform(t.a * k, t.b * k, t.c * k, t.d * k, t.e * k, t.f * k); target.globalAlpha = g.ga; target.globalCompositeOperation = g.gco; target.imageSmoothingEnabled = true;
     ctx = target; try { g.fn(); } finally { ctx = target; } target.restore(); }   // 光晕：柔和地画在清晰画布上
   target.globalAlpha = 1; target.globalCompositeOperation = 'source-over';
@@ -1967,7 +1983,15 @@ function drawRopeDiff(pts, yOfKey) {
     const halo = () => { ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.strokeStyle = CONFIG.ropeGlowColor; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.rect(-60, -60, VW + 120, VH + 120);   // 光晕只往航道外面发：把航道内部从光晕的绘制区域里挖掉
       pts.forEach((p, i) => i ? ctx.lineTo(p.x, yOfKey(p, 'up')) : ctx.moveTo(p.x, yOfKey(p, 'up'))); for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x, yOfKey(pts[i], 'lo')); ctx.closePath(); ctx.clip('evenodd');
-      ctx.filter = `blur(${(CONFIG.ropeW * 1.8 * DPR).toFixed(1)}px)`; ctx.globalAlpha = a0 * 0.45 * CONFIG.ropeA; ctx.lineWidth = CONFIG.ropeW * 3.2; line(); ctx.restore(); };
+      // 光晕先画在 1/4 分辨率的小画布上再放大（模糊本来就是低频的，看不出区别；整屏全分辨率模糊每帧要 7ms）
+      const q = 4, m = ctx.getTransform(), cw = Math.ceil(ctx.canvas.width / q), ch = Math.ceil(ctx.canvas.height / q);
+      if (!HALO_CV) HALO_CV = document.createElement('canvas'); if (HALO_CV.width !== cw || HALO_CV.height !== ch) { HALO_CV.width = cw; HALO_CV.height = ch; }
+      const hx = HALO_CV.getContext('2d'), keepCtx = ctx; hx.setTransform(1, 0, 0, 1, 0, 0); hx.clearRect(0, 0, cw, ch); hx.setTransform(m.a / q, m.b / q, m.c / q, m.d / q, m.e / q, m.f / q);
+      hx.save(); hx.beginPath(); hx.rect(-60, -60, VW + 120, VH + 120);
+      pts.forEach((p, i) => i ? hx.lineTo(p.x, yOfKey(p, 'up')) : hx.moveTo(p.x, yOfKey(p, 'up'))); for (let i = pts.length - 1; i >= 0; i--) hx.lineTo(pts[i].x, yOfKey(pts[i], 'lo')); hx.closePath(); hx.clip('evenodd');
+      hx.filter = `blur(${(CONFIG.ropeW * 1.8 * DPR / q).toFixed(2)}px)`; hx.strokeStyle = CONFIG.ropeGlowColor; hx.lineJoin = 'round'; hx.lineCap = 'round'; hx.lineWidth = CONFIG.ropeW * 3.2;
+      ctx = hx; try { line(); } finally { ctx = keepCtx; } hx.restore(); hx.filter = 'none';
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a0 * 0.45 * CONFIG.ropeA; ctx.imageSmoothingEnabled = true; ctx.drawImage(HALO_CV, 0, 0, cw, ch, 0, 0, cw * q, ch * q); ctx.restore(); };
     if (ctx === PXL) glowOut(halo); else halo();   // 光晕保持柔和，不进像素层
     ctx.filter = 'none'; ctx.globalAlpha = a0 * 0.6 * CONFIG.ropeA; ctx.lineWidth = Math.max(ctx === PXL ? CONFIG.pxSize : 1, CONFIG.ropeW * 0.6); line();
   } else { ctx.globalCompositeOperation = CONFIG.laneBlend; ctx.globalAlpha *= CONFIG.ropeA; ctx.strokeStyle = CONFIG.laneColor; ctx.lineWidth = CONFIG.ropeW; line(); }
@@ -3761,7 +3785,51 @@ if (Q.has('tune')) {
 // ================= loop =================
 let last = performance.now();
 // schedule the next frame first: one bad frame must never stop the game loop
-function frame(now) { requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (window.__freeze) return; try { if (!TUNE_FROZEN) update(dt); render(); } catch (e) { if (!frame.warned) { frame.warned = true; console.error('frame', e); } } }
+const SLOW = { n: 0, bad: 0 };
+function frame(now) { requestAnimationFrame(frame); const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now;
+  if (G.phase === 'play' && !document.hidden && raw < 200) { SLOW.n++; if (raw > 24) SLOW.bad++;   // two seconds mostly under ~40 fps: one step lower resolution
+    if (SLOW.n >= 120) { if (SLOW.bad > 70 && DPR > 1) { DPR_MAX = DPR_STEPS.find(d => d < DPR) || 1; resize(); } SLOW.n = SLOW.bad = 0; } } if (window.__freeze) return; try { if (!TUNE_FROZEN) update(dt); render(); } catch (e) { if (!frame.warned) { frame.warned = true; console.error('frame', e); } } }
+if (Q.has('prof')) { window.__CFG = CONFIG; window.__PROF = {}; const W = (n, f) => { const o = window.__PROF[n] = { t: 0, c: 0 }; return function (...a) { if (window.__SKIP && window.__SKIP.has(n)) return; const t = performance.now(); try { return f.apply(this, a); } finally { o.t += performance.now() - t; o.c++; } }; };   // ?prof: per-function frame cost
+  try { if (typeof render === 'function') render = W('render', render); } catch (e) {}
+  try { if (typeof renderWorld === 'function') renderWorld = W('renderWorld', renderWorld); } catch (e) {}
+  try { if (typeof renderOverlay === 'function') renderOverlay = W('renderOverlay', renderOverlay); } catch (e) {}
+  try { if (typeof drawSkyDay === 'function') drawSkyDay = W('drawSkyDay', drawSkyDay); } catch (e) {}
+  try { if (typeof drawSceneryDay === 'function') drawSceneryDay = W('drawSceneryDay', drawSceneryDay); } catch (e) {}
+  try { if (typeof drawSky === 'function') drawSky = W('drawSky', drawSky); } catch (e) {}
+  try { if (typeof drawNightEra === 'function') drawNightEra = W('drawNightEra', drawNightEra); } catch (e) {}
+  try { if (typeof drawEraBack === 'function') drawEraBack = W('drawEraBack', drawEraBack); } catch (e) {}
+  try { if (typeof drawGrid === 'function') drawGrid = W('drawGrid', drawGrid); } catch (e) {}
+  try { if (typeof drawSigns === 'function') drawSigns = W('drawSigns', drawSigns); } catch (e) {}
+  try { if (typeof drawVolume === 'function') drawVolume = W('drawVolume', drawVolume); } catch (e) {}
+  try { if (typeof drawLaneDay === 'function') drawLaneDay = W('drawLaneDay', drawLaneDay); } catch (e) {}
+  try { if (typeof drawLane === 'function') drawLane = W('drawLane', drawLane); } catch (e) {}
+  try { if (typeof drawLaneDiff === 'function') drawLaneDiff = W('drawLaneDiff', drawLaneDiff); } catch (e) {}
+  try { if (typeof drawCandles === 'function') drawCandles = W('drawCandles', drawCandles); } catch (e) {}
+  try { if (typeof drawGridLabels === 'function') drawGridLabels = W('drawGridLabels', drawGridLabels); } catch (e) {}
+  try { if (typeof pixelPass === 'function') pixelPass = W('pixelPass', pixelPass); } catch (e) {}
+  try { if (typeof drawSpikes === 'function') drawSpikes = W('drawSpikes', drawSpikes); } catch (e) {}
+  try { if (typeof drawClouds === 'function') drawClouds = W('drawClouds', drawClouds); } catch (e) {}
+  try { if (typeof drawMonsters === 'function') drawMonsters = W('drawMonsters', drawMonsters); } catch (e) {}
+  try { if (typeof drawTraderSprites === 'function') drawTraderSprites = W('drawTraderSprites', drawTraderSprites); } catch (e) {}
+  try { if (typeof drawGateLabels === 'function') drawGateLabels = W('drawGateLabels', drawGateLabels); } catch (e) {}
+  try { if (typeof drawPlayer === 'function') drawPlayer = W('drawPlayer', drawPlayer); } catch (e) {}
+  try { if (typeof drawSuperFx === 'function') drawSuperFx = W('drawSuperFx', drawSuperFx); } catch (e) {}
+  try { if (typeof drawBubble === 'function') drawBubble = W('drawBubble', drawBubble); } catch (e) {}
+  try { if (typeof drawCrosshair === 'function') drawCrosshair = W('drawCrosshair', drawCrosshair); } catch (e) {}
+  try { if (typeof drawEraFront === 'function') drawEraFront = W('drawEraFront', drawEraFront); } catch (e) {}
+  try { if (typeof drawSnow === 'function') drawSnow = W('drawSnow', drawSnow); } catch (e) {}
+  try { if (typeof drawVignette === 'function') drawVignette = W('drawVignette', drawVignette); } catch (e) {}
+  try { if (typeof drawMoves === 'function') drawMoves = W('drawMoves', drawMoves); } catch (e) {}
+  try { if (typeof drawHUD === 'function') drawHUD = W('drawHUD', drawHUD); } catch (e) {}
+  try { if (typeof drawTrader === 'function') drawTrader = W('drawTrader', drawTrader); } catch (e) {}
+  try { if (typeof drawItems === 'function') drawItems = W('drawItems', drawItems); } catch (e) {}
+  try { if (typeof drawParts === 'function') drawParts = W('drawParts', drawParts); } catch (e) {}
+  try { if (typeof drawCourseRope === 'function') drawCourseRope = W('drawCourseRope', drawCourseRope); } catch (e) {}
+  try { if (typeof drawLaneLights === 'function') drawLaneLights = W('drawLaneLights', drawLaneLights); } catch (e) {}
+  try { if (typeof drawLanePrices === 'function') drawLanePrices = W('drawLanePrices', drawLanePrices); } catch (e) {}
+  try { if (typeof update === 'function') update = W('update', update); } catch (e) {}
+  try { if (typeof posterize === 'function') posterize = W('posterize', posterize); } catch (e) {}
+}
 requestAnimationFrame(frame);
 window.__G = G;
 if (BOT || Q.has('sim')) {
