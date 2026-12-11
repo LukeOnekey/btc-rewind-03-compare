@@ -349,6 +349,48 @@ const DEATH = {
     '比特币还没有价格，你已经先归零了。', '创世区块刚出生，你的喷气背包先下线了。', '那时候全网只有几个节点，现在少了一个。',
     '中本聪还在写代码，你已经写完了自己的结局。', '连 10,000 枚换两张披萨的那天都没等到。', '{date}，你成了比特币史上第一位爆仓者。',
     '没有交易所、没有价格，你是怎么做到的？', '还没人相信比特币，你先不信自己了。',
+    '那年挖一个区块奖励 50 枚，你连一个区块的时间都没撑住。', '你倒在了一个只有极客在乎的年代，连新闻都没上。',
+    '比特币论坛还没几个帖子，你的讣告先发了。', '{date}，你的笔记本电脑都比你挖得久。', '你没等到第一笔交易，倒是先完成了第一次清算。',
+    '那时候一枚币几乎不值钱，你却付出了全部。', '中本聪的邮件列表上又少了一个回复。', '你在价格出现之前就学会了归零，很超前。',
+  ],
+  'pre-fud': [   // 序章被「没人信」撞死
+    '被一句「{chip}」劝退，你连价格都没等到。', '「{chip}」——2009 年最常见的评论，也是你的墓志铭。', '别人只是嘴上说「{chip}」，你是真的信了。',
+    '你被质疑打败了，比特币没有。', '一句「{chip}」就把你送走，后来那些说这话的人都后悔了。', '撞上「{chip}」，你成了第一个被 FUD 带走的人。',
+  ],
+  // story pipes: by the monster on the pipe
+  'g-bug': [
+    '代码漏洞凭空印了 1840 亿枚币，顺便把你也印没了。', '漏洞虫只是路过，你却当场死机。', '比特币的第一个 bug 修好了，你没有。',
+    '中本聪五小时发了补丁，你连五秒都没撑住。', '「{chip}」——这种漏洞百年一遇，你一出发就遇上了。', '那天的区块链出了 bug，你出了局。',
+  ],
+  'g-hacker': [
+    '黑客偷走了币，顺手偷走了你的命。', '「{chip}」：交易所的私钥丢了，你的喷气背包也丢了。', '黑客只是想要币，你却把命也搭上了。',
+    '那次被盗的币到现在还没找回来，你也一样。', '「{chip}」，Not your keys，not your life。', '你没被盗，你是被盗的那天顺路撞上的。',
+    '黑客怪蹲在管口，你直直飞了进去，像在送钥匙。', '交易所说「资产安全」，然后你就没了。',
+  ],
+  'g-regulator': [
+    '监管一纸文件，你连申诉的机会都没有。', '「{chip}」——你被政策精准打击了。', '监管怪擦了擦汗，你却撞得满头包。',
+    '政策面利空，你的面更空。', '你没看清公告上的小字，公告也没看清你。', '一纸禁令，管住了交易所，也管住了你。',
+  ],
+  'g-fork': [
+    '链分叉了，你选了第三条路：坠毁。', '「{chip}」：一个币变两个，一条命变零条。', '分叉怪两个头都在笑你。',
+    '大区块还是小区块？你选择了不在区块里。', '你在分叉口犹豫了一秒，两条链都没等你。', '算力站队那天，你站在了管子上。',
+  ],
+  'g-bankrun': [
+    '挤兑排队排到你，钱没取到，命先没了。', '「{chip}」：银行跑了，稳定币跑了，你没跑掉。', '大家都在挤兑，你挤进了管子里。',
+    '1 美元脱锚了，你也脱轨了。', '挤兑小人排着队，你偏偏插队撞了上去。', '银行周五倒闭，你周五爆仓，很有仪式感。',
+  ],
+  'g-crash': [
+    '三天跌 28%，你用三秒跌完了。', '终点前的最后一刀，你正好伸出了脖子。', '离今天只差一步，你却栽在了最后一根大阴线上。',
+    '「{chip}」，大结局前的最后一个 boss 把你收走了。', '马上就到今天了，你偏偏在今天之前爆仓。', '最后的暴跌像在告别，你当真跟着走了。',
+  ],
+  npc: [   // the shouting trader
+    '被喊单哥撞死，你是第一个真的听了他话的人。', '喊单哥说「梭哈」，你真梭了。', '喊单哥还在喊，你已经不在了。',
+    '你没被行情打败，被一个喊单的打败了。', '喊单哥：「我早就说了！」——他说的是相反的方向。', '跟着喊单哥冲，冲进了他的身体里。',
+    '他喊的是「上车」，你上的是灵车。', '喊单哥毫发无伤，继续去下一个群喊了。',
+  ],
+  spike: [
+    '一根针扎下来，你正好在针尖上。', '插针只有一瞬间，你只需要一瞬间。', '「插针」：K 线上的一根毛，你人生里的一根刺。',
+    '针扎下来又弹回去了，你没弹回来。', '你没撞上趋势，撞上了一根影线。', '下影线很长，你的寿命很短。',
   ],
   '2025-10-10': [
     '190 亿爆仓里，有一份是你的。', '10·10 全网都在爆仓，你只是比较合群。', '插针不可怕，可怕的是你正好站在针尖上。',
@@ -393,6 +435,9 @@ const DEATH = {
     '喷得太猛，币价都没你飞得高。', '上轨：我只是个统计指标，你为什么要撞我。', '那周 {chg}，你却选择往天花板上冲。',
     '高处不胜寒，你在 {date} 亲自验证了。', '{weekday}的 {price}，你买在了情绪最高点。', '一口气喷上去，一头撞下来，标准的山顶站岗。',
     '你不是在飞，你是在追涨。', '技术分析说要回调，你说要起飞。', '撞上轨的那一刻，你终于明白什么叫超买。',
+    '在 {price} 喷了最后一口气，币价没涨，你倒是飞天了。', '你把止盈设成了天花板，然后撞了上去。', '{date}，FOMO 的浓度太高，你没戴口罩。',
+    '上轨不是阻力，是你的结局。', '喷气背包很努力，努力地把你送上了山顶。', '追高的人很多，撞上轨的只有你。',
+    '喷那么高，是想离月球近一点吗？', '那周 {chg}，你却加了十倍杠杆往上冲。', '别人在山顶卖，你在山顶撞。',
   ],
   bottom: [
     '抄底抄到了地下室。', '你以为是底，其实是地下二层。', '下轨下面，还有下轨。',
@@ -400,19 +445,34 @@ const DEATH = {
     '你说这是黄金坑，坑是真的。', '跌穿下轨的那一刻，你终于理解了什么叫流动性枯竭。', '{weekday}的下午，你选择了躺平到底。',
     '那周 {chg}，你跟着一起跌到了谷底。', '底在哪里？你用身体告诉了大家。', '{date}，你把“止损”理解成了“止飞”。',
     '你不是在抄底，你是在当底。', '跌得太快，连恐慌都没跟上你。', '一口气没喷上来，账户也没缓过来。',
+    '{price} 不是底，你才是。', '你松开手指的那一刻，就已经注定了。', '{date}，你和价格一起躺平，只是它后来站起来了。',
+    '下轨也撑不住你的下坠速度。', '你在等反弹，反弹没在等你。', '底部区域，你住进去了。',
+    '一直往下滑，像极了你的信仰。', '那周 {chg}，你以为是机会，其实是陷阱。', '抄底要用钱，你用的是命。',
   ],
 };
 
 // ---------------- personal jabs (conditions on this run) ----------------
 const JABS = [
   [v => v.fps > 3.2, ['一共狂点了 {flaps} 下，手速比做市商还快。', '{sec} 秒里点了 {flaps} 下，屏幕替你喊疼。', '每秒 {fps} 下，你不是在飞，你是在高频交易。']],
-  [v => v.fps < 1.3 && v.sec > 8, ['全程只喷了 {flaps} 口气，佛系得令人担心。', '{sec} 秒只点了 {flaps} 下，你是在冥想还是在飞？']],
+  [v => v.fps < 1.3 && v.sec > 8 && v.flaps > 2, ['全程只喷了 {flaps} 口气，佛系得令人担心。', '{sec} 秒只点了 {flaps} 下，你是在冥想还是在飞？']],
   [v => v.coins === 0, ['一个金币都没捡，你是来做慈善的吗？', '金币 0 枚，钱包和这局一样干净。']],
   [v => v.coins > 0 && v.coins < 15, ['捡了 {coins} 枚金币，刚够付清算手续费。', '{coins} 枚金币，连杠杆利息都不够。']],
   [v => v.coins >= 60, ['捡了 {coins} 枚金币，死的时候口袋还是满的。', '{coins} 枚金币陪葬，排面拉满。', '你攒下 {coins} 枚金币，然后全部留给了后来的人。']],
   [v => v.combo >= 15, ['最长贴着收盘价飞了 ×{combo}，可惜价格不贴你。', '贴价连击 ×{combo}，你懂行情，行情不懂你。']],
   [v => v.combo === 0 && v.sec > 10, ['一次都没贴过收盘价，你和市场毫无共识。', '贴价连击 0，你的走势是自己画的。']],
   [v => v.laneHits >= 3 && v.price, ['撞了 {laneHits} 次布林带，你和波动率是真的有仇。', '{laneHits} 次撞线，布林带都记住你了。']],
+  [v => v.flaps <= 2, ['全程只喷了 {flaps} 口气，你是来散步的吗？', '{flaps} 口气就想穿越牛熊，你对比特币有什么误解？', '一下都不怎么点，你是在等它自己涨吗？']],
+  [v => v.fps >= 4.5, ['每秒狂点 {fps} 下，喷气背包都冒烟了。', '你点屏幕的速度，比 2017 年发币的速度还快。']],
+  [v => v.laneHits >= 1 && v.fudHits === 0, ['一次碎片都没碰，全撞在边界上，你是故意的吧？', '障碍全躲过了，却输给了航道边界，很有个性。']],
+  [v => v.fudHits >= 1 && v.laneHits === 0, ['边界一次没碰，全被障碍砸中，眼神不太好。', '你很会贴着航道飞，就是不太会躲东西。']],
+  [v => v.heals >= 1, ['回了 {heals} 次血还是没撑住，这就叫补仓补到底。', '吃了 {heals} 颗回血心，最后还是倒了，加仓不能解决一切。']],
+  [v => v.sec >= 40 && v.sec < 90, ['飞了 {sec} 秒，刚找到手感就结束了。', '{sec} 秒，够看完一条快讯，不够走完一个周期。']],
+  [v => v.yearsLeft < 1, ['离今天只剩 {yearsLeft} 年，你在终点线前躺下了。', '终点就在眼前，你把最后一段留给了遗憾。']],
+  [v => v.yearsBack >= 3 && v.yearsBack < 6, ['飞了 {yearsBack} 年，刚好经历一轮牛熊，然后就被熊吃了。']],
+  [v => v.year >= 2011 && v.year <= 2014, ['倒在了 Mt.Gox 年代，那时候人们还不知道私钥该自己拿。']],
+  [v => v.year === 2017 || v.year === 2018, ['倒在了 ICO 年代，你和那些空气币一样没留下痕迹。']],
+  [v => v.year === 2022, ['倒在了 2022，那年倒下的不止你，还有 LUNA 和 FTX。']],
+  [v => v.year >= 2024, ['都飞到 ETF 时代了，华尔街都进场了，你却离场了。']],
   [v => v.fudHits >= 2, ['被 {fudHits} 块爆仓碎片砸中，FUD 吃得比饭还多。', '{fudHits} 块碎片，你是爆仓新闻的忠实读者。']],
   [v => v.shieldsGot === 0 && v.kind === 'fud', ['路上的冷钱包护盾你一个都没捡。Not your keys 的意思，现在懂了吧。', '冷钱包就在路边，你选择裸奔。']],
   [v => v.shieldsGot >= 2, ['捡了 {shieldsGot} 个冷钱包护盾还是没扛住，下次试试真的冷钱包。']],
@@ -506,7 +566,7 @@ const WIN_TITLE = [
 ];
 // 2026-12-11: coins, magnets, shields and the item chips are gone from the game (Niq), and the score is now flappy-style (+1 per obstacle),
 // so any line that talks about them would be a lie. Strip them once, here, from every table.
-const GONE = /金币|\{coins|吸铁石|\{magnetsGot|护盾|\{shieldsGot|冷钱包就在路边|\{combo|贴价|贴着收盘价|收盘价贴身|截图时|攒币/;
+const GONE = /贴过收盘价|金币|\{coins|吸铁石|\{magnetsGot|护盾|\{shieldsGot|冷钱包就在路边|\{combo|贴价|贴着收盘价|收盘价贴身|截图时|攒币/;
 const scrubLines = (a) => a.filter(x => typeof x !== 'string' || !GONE.test(x));
 for (const T of [LEADS_DEATH, LEADS_WIN]) { const keep = scrubLines(T); T.length = 0; T.push(...keep); }
 for (const T of [JABS, FACTS, WIN_LINES, WIN_TITLE]) {
@@ -581,8 +641,9 @@ window.Story = {
   rekt(v) {
     enrich(v);
     const PX = /\{(price|chg|weekday)\}/;   // no price yet (prologue): nothing that needs one
-    const pool = !v.price ? DEATH.pre : v.kind === 'fud' ? (DEATH[v.stormKey] || DEATH.bottom) : v.kind === 'top' ? DEATH.top : DEATH.bottom;
-    const [headline] = personalize([pick(pool)], v, v.price ? LEADS_DEATH : LEADS_DEATH.filter(l => !PX.test(l)));
+    const g = v.gateM && DEATH['g-' + v.gateM.replace('mon-', '')];
+    const pool = g ? g : v.npc ? DEATH.npc : !v.price ? (v.kind === 'fud' ? DEATH['pre-fud'] : DEATH.pre) : v.spike && Math.random() < 0.6 ? DEATH.spike : v.kind === 'fud' ? (DEATH[v.stormKey] || DEATH.bottom) : v.kind === 'top' ? DEATH.top : DEATH.bottom;
+    const [headline] = personalize([pick(pool)], v, LEADS_DEATH.filter(l => (v.price || !PX.test(l)) && (v.flaps > 0 || !l.includes('{flaps}'))));
     return { headline, jabs: jabs(v, 2), fact: facts(v) };
   },
   win(v) {
@@ -1353,7 +1414,7 @@ function update(dt) {
     if (Math.abs(x - PX) < (w / 2 + R * 0.3) * HIT && Math.abs(y - py) < fudH(f)) {
       f.hit = true;
       if (G.shield) { G.shield--; burst(x, y, '#bfe9ff', 26, 260); say(Story.quip('shield', {}), '', 'good'); sfx('shield'); }
-      else hurt(f.npc ? '喊单哥' : f.txt || '爆仓碎片', 'fud', f.storm);
+      else hurt(f.npc ? '喊单哥' : f.txt || (f.art === PRO_ART ? '没人信' : '爆仓碎片'), 'fud', f.storm);
     }
     if (!f.passed && !f.hit && x < PX - w / 2 - R) { f.passed = true; if (CONFIG.flappyScore && CONFIG.scoreObstacles) G.score++; if (f.txt && Math.abs(y - py) < 12 + R * 0.5 + 4) { if (!CONFIG.flappyScore) G.score += 20; G.nearMiss = (G.nearMiss || 0) + 1; floatText(PX + 34, G.bubble && G.bubble.t < G.bubble.life ? py + 46 : py - 46, '险过 +20', '#c7720a'); for (let i = 0; i < 8; i++) G.parts.push({ x: PX - 10, y: py, vx: -rand(60, 160), vy: rand(-40, 40), life: 0.5, t: 0, color: '#ffd27a', r: 2.5, glow: true }); } }
   }
@@ -1620,7 +1681,7 @@ function renderWorld() {
   ctx.save();
   SHK = G.shake > 0 && CONFIG.uiShake ? [Math.round(rand(-5, 5) * G.shake), Math.round(rand(-5, 5) * G.shake)] : [0, 0];   // whole pixels, so the scene's columns stay seamless ctx.translate(SHK[0], SHK[1]);
   tuneLayer('bg', () => { if (PXFULL) {} else if (LIGHT) { drawSkyDay(); drawSceneryDay(); } else { drawSky(); drawNightEra(); ctx.save(); ctx.translate(0, (G.altPx || 0) * 0.6); drawScenery(); ctx.restore(); drawCloudSea(G.altPx || 0); }
-  drawEraBack(); });   // (V13 haze veil tried and dropped: the team preferred a plain cross-fade of the two scenes)
+  drawEraBack(); drawFinish(); });   // (V13 haze veil tried and dropped: the team preferred a plain cross-fade of the two scenes)
   drawGrid(); drawSigns(); drawVolume();
   const nl = LIGHT ? clamp((nightLaneW() - 0.2) / 0.6, 0, 1) : 1;   // night eras (03 rain, 06 snow) keep the lit course in both themes; the two course styles cross-fade instead of popping
   const both = (a, day, night) => { if (a < 0.99) { ctx.save(); ctx.globalAlpha = 1 - a; day(); ctx.restore(); } if (a > 0.01) { ctx.save(); ctx.globalAlpha = a; night(); ctx.restore(); } };
@@ -1938,8 +1999,8 @@ function drawLaneDay() {
   // the playable band is a touch lighter than everything outside it, whatever the era's sky colour
   if (!LANE_ON()) { ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.up) : ctx.moveTo(p.x, p.up)); for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i].lo); ctx.closePath(); ctx.fill(); }
   ctx.fillStyle = 'rgba(70,90,130,0.13)';                    // off-piste: a dimmer tint
-  ctx.beginPath(); ctx.moveTo(pts[0].x, -20); pts.forEach(p => ctx.lineTo(p.x, p.up)); ctx.lineTo(VW + 20, -20); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(pts[0].x, VH + 20); pts.forEach(p => ctx.lineTo(p.x, p.lo)); ctx.lineTo(VW + 20, VH + 20); ctx.fill();
+  { const xe = pts[pts.length - 1].x; ctx.beginPath(); ctx.moveTo(pts[0].x, -20); pts.forEach(p => ctx.lineTo(p.x, p.up)); ctx.lineTo(xe, -20); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(pts[0].x, VH + 20); pts.forEach(p => ctx.lineTo(p.x, p.lo)); ctx.lineTo(xe, VH + 20); ctx.fill(); }
   ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(150,175,210,0.16)';                // groomer corduroy
   for (let f = 0.12; f < 0.95; f += 0.11) { ctx.beginPath(); pts.forEach((p, i) => { const y = lerp(p.lo, p.up, f); i ? ctx.lineTo(p.x, y) : ctx.moveTo(p.x, y); }); ctx.stroke(); }
   if (G.s < ORIGIN_K + 10) {
@@ -2195,7 +2256,9 @@ function drawVolume() {
 
 function laneEdges() {
   const pts = [];
-  for (let x = -12; x <= VW + 12; x += 6) { const ln = lane(kAtX(x)); pts.push({ x, up: yOf(ln.up), lo: yOf(ln.lo), mid: yOf(ln.mid) }); }
+  const xEnd = Math.min(VW + 12, xOf(0));   // V20: the course ends at today; past it is the finish scene, not two flat rails
+  for (let x = -12; x <= xEnd; x += 6) { const ln = lane(kAtX(x)); pts.push({ x, up: yOf(ln.up), lo: yOf(ln.lo), mid: yOf(ln.mid) }); }
+  if (xEnd < VW + 12 && pts.length && pts[pts.length - 1].x < xEnd) { const ln = lane(0); pts.push({ x: xEnd, up: yOf(ln.up), lo: yOf(ln.lo), mid: yOf(ln.mid) }); }
   return pts;
 }
 let PTS = [];
@@ -2204,8 +2267,8 @@ function drawLane() {
   ctx.save();
   // outside the lane: frosty darkness
   ctx.fillStyle = 'rgba(10,8,30,0.4)';
-  ctx.beginPath(); ctx.moveTo(pts[0].x, -20); pts.forEach(p => ctx.lineTo(p.x, p.up)); ctx.lineTo(VW + 20, -20); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(pts[0].x, VH + 20); pts.forEach(p => ctx.lineTo(p.x, p.lo)); ctx.lineTo(VW + 20, VH + 20); ctx.fill();
+  { const xe = pts[pts.length - 1].x; ctx.beginPath(); ctx.moveTo(pts[0].x, -20); pts.forEach(p => ctx.lineTo(p.x, p.up)); ctx.lineTo(xe, -20); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(pts[0].x, VH + 20); pts.forEach(p => ctx.lineTo(p.x, p.lo)); ctx.lineTo(xe, VH + 20); ctx.fill(); }
   // inside: a faint warm haze
   if (!LANE_ON()) { ctx.fillStyle = 'rgba(255,230,190,0.08)';
   ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.up) : ctx.moveTo(p.x, p.up));
@@ -2307,6 +2370,7 @@ const V6 = window.__V6 = { meta: window.V6_META || null, im: {}, st: {}, ready: 
   const mkTiles = () => { for (const [ch, c] of Object.entries(V6.meta.chapters)) for (const [n, [width, height, spans]] of Object.entries(c.tiles || {})) V6.im[`${ch}/${n}`] = { T: true, width, height, tiles: spans.map(([x, w], j) => ({ x, w, k: `${ch}/${n}.t${j}` })) }; };
   const go = async () => { mkTiles(); if (V6.meta.G01) ['rise', 'fall', 'hit', 'jet-compress'].forEach(n => { if (!inl[`G01/${n}`]) load(`G01/${n}`, `${B}G01/${n}.webp`); });
     MONSTERS.filter(n => !ART_PENDING.has(n)).forEach(n => load(`G01/${n}`, inl[`G01/${n}`] || `${B}G01/${n}.webp`));
+    ['FIN/scene', 'FIN/fireworks', 'FIN/cheer'].forEach(k => inl[k] ? load(k, inl[k]) : get(k));   // V20 finish scene
     [...STORM_ART, PRO_ART].filter(n => !ART_PENDING.has(n)).forEach(n => [`S18/${n}`, `S18/${n}-sign`].forEach(k => inl[k] ? load(k, inl[k]) : get(k)));   // streamed with retries (a dropped request must not leave a storm without art)   // V18: each storm's own minions + sign   // V17 event monsters + the trader: 8 cells of 128 px, feet 12 px above the bottom
     const E = Object.entries(V6.meta.chapters);
     for (const [ch, c] of E) { await fetchCh(scene(ch, c)); V6.ready[ch] = true; }
@@ -2330,6 +2394,23 @@ function v6Frame(i) {   // where the 5320×760 source frame sits on screen for e
   const lockPar = Math.min(SCROLL_CAP, Math.max(0, w - VW) / Math.max(1, route));   // never faster than the cap: a scene that would need more is cropped evenly at both ends instead   // locked: the long scroll runs edge to edge over its chapter (left edge at entry, right edge at exit), so every figure comes on screen; the old 0.30 cap hid a quarter of each side once the scroll went full height
   const x = (L) => (VW - w) / 2 - (p - 0.5) * route * (V6LOCK ? lockPar : V6PAR[L] || V6PAR.M);
   return { s, w, h, top: bottom - h, bottom, x, route, p };
+}
+function drawFinish() {   // V20: the finish scene past today — gate, the monsters' party, the vault; fireworks over it, a cheering group at the gate
+  const sc = V6.im['FIN/scene'], x0 = xOf(0); if (!sc || x0 > VW + 40) return;
+  const i = CHAPTERS.length - 1, F = v6Frame(i), s = F.s, sx = Math.round(x0 - 440 * s);   // the gate (x 180–700 of 2400) stands on the today line
+  if (sx > VW || sx + sc.width * s < 0) return;
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  const fw = V6.im['FIN/fireworks'];
+  if (fw && G.s < 6) for (let j = 0; j < 5; j++) {   // bursts over the party, each on its own clock
+    const per = 1.4 + j * 0.23, t = (G.t + j * 0.61) / per, n = Math.floor(t), f = Math.floor((t - n) * per * 12); if (f > 7) continue;
+    const fx = sx + (700 + hash(n * 3.1 + j) * 1500) * s, fy = F.top + (60 + hash(n * 7.7 + j * 2) * 220) * s, d = (150 + 60 * hash(n + j * 5)) * s;
+    ctx.drawImage(fw, f * 128, 0, 128, 128, fx - d / 2, fy - d / 2, d, d);
+  }
+  ctx.drawImage(sc, sx, F.top, sc.width * s, sc.height * s);
+  const ch = V6.im['FIN/cheer'];
+  if (ch) { const d = 210 * s, f = G.phase === 'won' ? 6 + (Math.floor(G.t * 6) & 1) : Math.floor(G.t * 12) % 6, gy = F.top + 640 * s;   // cells 1–6 wave, 7–8 throw confetti once you are in
+    ctx.drawImage(ch, f * 128, 0, 128, 128, x0 - 300 * s - d / 2, gy - d * (232 / 256), d, d); }
+  ctx.restore();
 }
 function v6Tick(ch, C) {   // runtime-v8 SegmentPlayer: actions start by story segment (date window) + offset, chain with startsAfter, wait for notBefore
   let S = V6.st[ch]; if (!S || G.t < S.t) { S = V6.st[ch] = { t: G.t, seen: {}, start: {} };   // a new run starts over
@@ -3448,7 +3529,7 @@ function storyCtx() {
   const nextH = HALVINGS.filter(hv => hv.k < G.s).sort((a, b) => b.k - a.k)[0];
   const w = wk(G.s);
   return {
-    owner, kind, stormKey: h.storm && h.storm.d, chip: h.why, date: fmtDate(ms), weekday: '周' + WEEKDAY[d.getUTCDay()], year,
+    owner, kind, stormKey: h.storm && h.storm.d, chip: h.why, gateM: (STORY_GATES.find(g => g.t === h.why) || {}).m, npc: h.why === '喊单哥', spike: h.why === '插针', date: fmtDate(ms), weekday: '周' + WEEKDAY[d.getUTCDay()], year,
     price: close, nowPrice: W[0].c, athSoFar: ath || close, weekChg: (w.c - w.o) / w.o * 100, near,
     toHalving: nextH && G.s - nextH.k < 150 ? Math.round(G.s - nextH.k) : null,
     coins: G.coins, flaps: G.flaps || 0, sec: Math.round(G.runTime || G.t), combo: G.bestCombo, laneHits: G.laneHits, fudHits: G.fudHits,
@@ -3546,7 +3627,7 @@ function showRekt() {
   document.getElementById('overTitleTag').textContent = '称号：' + rank;
   G.shareText = `我在 Bitcoin Odyssey 飞到了 ${v.date}。看来混迹时间线和飞过这游戏，是两种本事。 ${CONFIG.shareUrl}`;   // copy deck V5 §6
   document.getElementById('shareText').value = G.shareText;
-  const progress = GIFT.on ? ['驾驶 · 礼物', `开着 ${GIFT.owner} 的捏捏 · 礼物 ${G.giftsGot || 0}/3`] : ['飞行进度', `2009 → ${v.year} · 飞了 ${v.yearsBack} 年`];
+  const progress = GIFT.on ? ['驾驶 · 礼物', `开着 ${GIFT.owner} 的捏捏 · 礼物 ${G.giftsGot || 0}/3`] : ['飞行进度', (() => { const yb = +v.yearsBack, mo = Math.max(1, Math.round(yb * 12)), d = dateAt(G.s).slice(0, 7); return yb < 1.5 ? `2009.01 → ${d} · 飞了 ${mo} 个月` : `2009 → ${v.year} · 飞了 ${v.yearsBack} 年`; })()]   // under ~1.5 years "2009 → 2009 · 1 年" read oddly: months instead;
   setCard('rektImg', () => makeCertificate('rekt', { ...st, date: v.date }, [['爆仓时间', v.date + ' ' + v.weekday], ['当天收盘', (v.price || '还没有价格') + (G.mv ? ` · ${G.mv.m.name} ${fmtMove(G.mv.m, G.mv.p)}` : '')], ['死因', cause], progress, ['获得称号', rank]]));
 }
 function showWin() {
