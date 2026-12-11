@@ -345,6 +345,11 @@ const pct = (x) => (x >= 0 ? '+' : '') + x.toFixed(1) + '%';
 
 // ---------------- deaths: headline by cause ----------------
 const DEATH = {
+  pre: [   // 序章：还没有价格，也没有布林带
+    '比特币还没有价格，你已经先归零了。', '创世区块刚出生，你的喷气背包先下线了。', '那时候全网只有几个节点，现在少了一个。',
+    '中本聪还在写代码，你已经写完了自己的结局。', '连 10,000 枚换两张披萨的那天都没等到。', '{date}，你成了比特币史上第一位爆仓者。',
+    '没有交易所、没有价格，你是怎么做到的？', '还没人相信比特币，你先不信自己了。',
+  ],
   '2025-10-10': [
     '190 亿爆仓里，有一份是你的。', '10·10 全网都在爆仓，你只是比较合群。', '插针不可怕，可怕的是你正好站在针尖上。',
     '那天清算引擎很忙，你帮它冲了一把业绩。', '被「{chip}」击中，你成了 190 亿里最不起眼的那一笔。', '杠杆开得比喷气背包还猛。',
@@ -407,7 +412,7 @@ const JABS = [
   [v => v.coins >= 60, ['捡了 {coins} 枚金币，死的时候口袋还是满的。', '{coins} 枚金币陪葬，排面拉满。', '你攒下 {coins} 枚金币，然后全部留给了后来的人。']],
   [v => v.combo >= 15, ['最长贴着收盘价飞了 ×{combo}，可惜价格不贴你。', '贴价连击 ×{combo}，你懂行情，行情不懂你。']],
   [v => v.combo === 0 && v.sec > 10, ['一次都没贴过收盘价，你和市场毫无共识。', '贴价连击 0，你的走势是自己画的。']],
-  [v => v.laneHits >= 3, ['撞了 {laneHits} 次布林带，你和波动率是真的有仇。', '{laneHits} 次撞线，布林带都记住你了。']],
+  [v => v.laneHits >= 3 && v.price, ['撞了 {laneHits} 次布林带，你和波动率是真的有仇。', '{laneHits} 次撞线，布林带都记住你了。']],
   [v => v.fudHits >= 2, ['被 {fudHits} 块爆仓碎片砸中，FUD 吃得比饭还多。', '{fudHits} 块碎片，你是爆仓新闻的忠实读者。']],
   [v => v.shieldsGot === 0 && v.kind === 'fud', ['路上的冷钱包护盾你一个都没捡。Not your keys 的意思，现在懂了吧。', '冷钱包就在路边，你选择裸奔。']],
   [v => v.shieldsGot >= 2, ['捡了 {shieldsGot} 个冷钱包护盾还是没扛住，下次试试真的冷钱包。']],
@@ -575,8 +580,9 @@ window.Story = {
   quip,
   rekt(v) {
     enrich(v);
-    const pool = v.kind === 'fud' ? (DEATH[v.stormKey] || DEATH.bottom) : v.kind === 'top' ? DEATH.top : DEATH.bottom;
-    const [headline] = personalize([pick(pool)], v, LEADS_DEATH);
+    const PX = /\{(price|chg|weekday)\}/;   // no price yet (prologue): nothing that needs one
+    const pool = !v.price ? DEATH.pre : v.kind === 'fud' ? (DEATH[v.stormKey] || DEATH.bottom) : v.kind === 'top' ? DEATH.top : DEATH.bottom;
+    const [headline] = personalize([pick(pool)], v, v.price ? LEADS_DEATH : LEADS_DEATH.filter(l => !PX.test(l)));
     return { headline, jabs: jabs(v, 2), fact: facts(v) };
   },
   win(v) {
@@ -3512,9 +3518,9 @@ function makeCertificate(mode, st, fields) {
   if (WIN) { g.fillStyle = '#f6c94c'; g.strokeStyle = NAVY; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 26, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(dx + Math.cos(a) * r, dy + Math.sin(a) * r); } g.closePath(); g.fill(); g.stroke(); }
   else { g.strokeStyle = RED; g.lineWidth = 9; g.beginPath(); g.moveTo(dx - 20, dy - 20); g.lineTo(dx + 20, dy + 20); g.moveTo(dx + 20, dy - 20); g.lineTo(dx - 20, dy + 20); g.stroke(); }
   g.fillStyle = WIN ? GREEN : RED; g.font = F(700, 28); g.textAlign = dx > 700 ? 'right' : 'left'; g.fillText(WIN ? '飞到了今天' : '你在这里爆仓', dx + (dx > 700 ? -30 : 34), dy - 28);
-  g.fillStyle = '#5d6b85'; g.font = F(600, 22); g.textAlign = 'left'; g.fillText('创世 · 2009', cx0, cy1 + 34); g.textAlign = 'right'; g.fillText('终点 · 今天', cx1, cy1 + 34);
+  g.fillStyle = '#5d6b85'; g.font = F(600, 22); g.textAlign = 'left'; g.fillText('创世 · 2009', dx < cx0 + 60 && dy > cy1 - 50 ? cx0 + 44 : cx0, cy1 + 34);   // clear of the X when you fell at the very start g.textAlign = 'right'; g.fillText('终点 · 今天', cx1, cy1 + 34);
   // headline bubble
-  g.fillStyle = NAVY; rr(70, 972, 940, 140, 28); g.fill(); g.beginPath(); g.moveTo(820, 972); g.lineTo(860, 930); g.lineTo(880, 972); g.fill();
+  g.fillStyle = NAVY; rr(70, 972, 940, 140, 28); g.fill(); { const tx = clamp(dx, 120, 960); g.beginPath(); g.moveTo(tx - 30, 972); g.lineTo(tx, 944); g.lineTo(tx + 30, 972); g.fill(); }   // the bubble points at where the run ended
   g.fillStyle = CREAM; g.textAlign = 'left';
   const q = '「' + st.headline + '」'; let fs = 46;
   while (fs > 32) { g.font = F(700, fs); if (g.measureText(q).width <= 870) break; fs -= 2; }
@@ -3534,8 +3540,8 @@ function setCard(imgId, url) { const el = document.getElementById(imgId); try { 
 function showRekt() {
   const v = storyCtx(), st = Story.rekt(v), rank = RANKS.find(([y]) => v.yearsBack < y)[1];
   const h = G.lastHit || {};
-  const cause = v.kind === 'fud' ? `被「${h.why}」砸中（${h.storm ? h.storm.short : ''}）` : v.kind === 'top' ? '撞上布林带上轨（追高）' : '跌穿布林带下轨（抄底）';
-  document.getElementById('overRoast').textContent = '「' + st.headline + '」';
+  const cause = v.kind === 'fud' ? `被「${h.why}」砸中${h.storm ? `（${h.storm.short}）` : ''}` : !v.price ? `撞上航道${v.kind === 'top' ? '上沿' : '下沿'}（价格之前）` : v.kind === 'top' ? '撞上布林带上轨（追高）' : '跌穿布林带下轨（抄底）';
+  document.getElementById('overRoast').textContent = '';   // the card already says it: no repeat beside it
   document.getElementById('overJab').textContent = [st.jabs[0], st.fact].filter(Boolean).join(' ');
   document.getElementById('overTitleTag').textContent = '称号：' + rank;
   G.shareText = `我在 Bitcoin Odyssey 飞到了 ${v.date}。看来混迹时间线和飞过这游戏，是两种本事。 ${CONFIG.shareUrl}`;   // copy deck V5 §6
@@ -3546,7 +3552,7 @@ function showRekt() {
 function showWin() {
   const v = storyCtx(); v.hearts = G.hearts; const st = Story.win(v);
   document.getElementById('winTitleTag').textContent = '称号：' + st.title;
-  document.getElementById('winRoast').textContent = '「' + st.headline + '」';
+  document.getElementById('winRoast').textContent = '';
   document.getElementById('winJab').textContent = st.jabs.join(' ');
   G.winShareText = `比特币的 17 年，一个喷气背包，飞完了。轮到你。 ${CONFIG.shareUrl}`;   // copy deck V5 §6
   document.getElementById('winShareText').value = G.winShareText;
