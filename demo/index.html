@@ -1714,8 +1714,9 @@ function renderWorld() {
   drawGridLabels();
   pixelPass(() => { drawLanePrices(); drawOrigin(); drawGates(); drawItems(); drawTrader(); drawTapCue(); drawParts(); });   // 这些按像素颗粒画，硬边
   // 障碍（插针、碎片、利空牌）是 Codex 画的精细图，放进像素层会被压成一团糊：直接在清晰画布上画
-  pxSoft(() => { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; drawSpikes(); drawClouds(); ctx.restore(); drawMonsters(); drawTraderSprites(); });
-  drawGateLabels();
+  // 障碍、牌子、怪物保持清晰原样（2026-12-11 Luke：放进像素网格后字和小怪看不清）；像素网格只用在背景和 K 线
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; drawSpikes(); drawClouds(); ctx.restore();
+  drawMonsters(); drawTraderSprites(); drawGateLabels();
   if (!PLAYER_LATE) drawPlayer(); drawSuperFx();   // 主角和超级跳特效保持原样，不像素化
   pixelPass(() => both(nl, drawCourseRope, drawLaneLights));   // 航道边线、旗子、灯泡：像素硬边；边线光晕和灯泡光晕在 pixelPass 里另画成柔和的
   drawBubble(); drawCrosshair(); drawEraFront();
