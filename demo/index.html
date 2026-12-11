@@ -21,7 +21,7 @@
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;
     background:radial-gradient(ellipse at center,rgba(18,21,48,.35),rgba(10,10,28,.82))}
-  .overlay[hidden],.row[hidden],.title-tag[hidden],.sub[hidden]{display:none}
+  .overlay[hidden],.gift-demo[hidden],.reward[hidden],.row[hidden],.title-tag[hidden],.sub[hidden]{display:none}
   .panel{position:relative;width:min(500px,100%);max-height:100%;overflow-y:auto;text-align:center;
     padding:26px 24px 22px;border-radius:14px;color:var(--ink);
     background:
@@ -138,6 +138,15 @@
   .tiny,.stat span,.best,.hint,.diff,.title-tag,.claim-steps,.panel.bury label{font-size:16px}
   .stat b{font-size:32px;white-space:nowrap} .stat span{white-space:nowrap} .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
   @media (max-width:700px){.stat:first-child b{font-size:16px;line-height:32px}}
+  /* 结算面板排版（2026-12-11）：日期格加宽不溢出；吐槽降为一行小字；按钮 2×2 等宽 */
+  .rekt-info .stats{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr)}
+  .rekt-info h1{font-size:28px!important;line-height:1.35;margin:6px 0 10px;text-wrap:balance}
+  .rekt-info .roast{font-size:16px;font-weight:400;line-height:1.6;color:#5d6b85;margin:0 0 4px;text-wrap:balance}
+  .rekt-info .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .rekt-info .row > button{width:100%;margin:0;font-size:20px;padding:12px 10px}
+  .rekt-info .row > button:only-child{grid-column:1/-1}
+  .rekt-info .row > button[hidden]{display:none}
+  @media (max-width:700px){.rekt-info h1{font-size:22px!important}}
   .roast{font-size:24px} .gift-demo summary,.bury-grid h3{font-size:16px}
   .gift-banner,.bury-out,#shareText,#winShareText,.panel.bury input,.panel.bury select{font-size:16px}
   #topBtns button{font-size:16px;padding:6px 12px}
@@ -169,7 +178,7 @@
       <button class="primary" id="startBtn">从创世区块出发 →</button>
     </div>
     <div class="best" id="bestLine"></div>
-    <details class="gift-demo" id="giftDemo">
+    <details class="gift-demo" id="giftDemo" hidden>
       <summary>🎁 圣诞送礼 demo</summary>
       <button id="buryOpenBtn">我是种子用户：去埋礼物</button>
       <button id="visitDemoBtn">模拟从 Luke 的链接进入</button>
@@ -288,10 +297,12 @@
       <div class="reward" id="rewardBox"></div>
 
       <textarea id="winShareText" readonly hidden rows="3"></textarea>
-      <div class="row"><button class="primary" id="winBuryBtn" hidden>去埋圣诞礼物 🎁</button></div>
-      <div class="row"><button id="cardBtn">分享本局</button></div>
+      <div class="row" hidden><button id="winBuryBtn" hidden>去埋圣诞礼物 🎁</button></div>
       <div class="row">
-        <button id="againBtn">再来一趟</button>
+        <button class="primary" id="againBtn">再来一趟</button>
+        <button id="cardBtn">分享本局</button>
+      </div>
+      <div class="row">
         <button class="homeBtn">返回首页</button>
       </div>
     </div>
@@ -488,6 +499,15 @@ const WIN_TITLE = [
   [v => v.fps < 1.4, ['佛系通关 · 躺赢大师']],
   [v => true, ['17 年全勤生', '时间旅行老韭菜', '比特币亲历者', '穿越冠军']],
 ];
+// 2026-12-11: coins, magnets, shields and the item chips are gone from the game (Niq), and the score is now flappy-style (+1 per obstacle),
+// so any line that talks about them would be a lie. Strip them once, here, from every table.
+const GONE = /金币|\{coins|吸铁石|\{magnetsGot|护盾|\{shieldsGot|冷钱包就在路边|\{combo|贴价|贴着收盘价|收盘价贴身|截图时|攒币/;
+const scrubLines = (a) => a.filter(x => typeof x !== 'string' || !GONE.test(x));
+for (const T of [LEADS_DEATH, LEADS_WIN]) { const keep = scrubLines(T); T.length = 0; T.push(...keep); }
+for (const T of [JABS, FACTS, WIN_LINES, WIN_TITLE]) {
+  for (const row of T) { if (!Array.isArray(row)) continue; const li = row.findIndex(x => Array.isArray(x)); if (li >= 0) row[li] = scrubLines(row[li]); }
+  const keep = T.filter(row => { const l = Array.isArray(row) && row.find(x => Array.isArray(x)); return !l || l.length; }); T.length = 0; T.push(...keep);
+}
 function winLines(v) {
   const ok = WIN_LINES.filter(([, c]) => { try { return c(v); } catch (e) { return false; } });
   const byTopic = {}; for (const [t, , lines] of ok) (byTopic[t] = byTopic[t] || []).push(...lines);
@@ -533,7 +553,7 @@ const OUCH = {
   last: ['只剩最后一颗心了，稳住！', '最后一条命，别梭哈', '残血了，慢点喷', '再撞就要写爆仓证明了', '心电图已经在报警'],
   two: ['还剩两颗心，问题不大（吧）', '扣了一颗心，就当交学费', '轻伤，继续飞'],
   shield: ['冷钱包替你挡了一刀', '护盾碎了，你还在', '这就是自托管的意义', 'Not your keys? 现在是了'],
-  heal: ['回血！金币就是生命', '续命成功', '补血槽满了，复活一颗心', '攒币回血，长期主义赢了'],
+  heal: ['续命成功', '补血槽满了，复活一颗心', '回血！长期主义赢了'],
 };
 const used = {};
 function quip(cat, v) {
@@ -594,6 +614,7 @@ const CONFIG = {
   roomPhone: 0.97,            // 手机同一手感下更难（0.96 只有 23%），单独放宽一点：36%→30%，和电脑持平
   dailyDays: 31,              // v15：最近这么多天用日 K（Niq：这个月 7 万跌到 4 万，周 K 看着很平）
   steep: 0.3,                 // v15：大跌前后镜头纵向拉近这么多（0.3 = 坡陡 1.4 倍），航道像素宽度不变；陡峭度按剧情分段，不再全局一个值
+  laneFlags: false,           // 航道边线上的小旗子（Luke：去掉）
   newsHold: 0.9,              // v15：风暴快讯弹出时，世界停这么多秒让人看清（Niq：新闻播报可以暂停一下游戏）
   zoomEarly: 0.85,            // the wild 2010–2013 years get more room; eased between 2014 and mid-2016
   band: 1,                    // 调试：只放大/缩小布林带航道（不动风暴安全通道），1 = 原样
@@ -1125,9 +1146,7 @@ function win() {
   document.getElementById('winStats').innerHTML = statsHTML();
   const rb = document.getElementById('rewardBox');
   const wb = document.getElementById('winBuryBtn');
-  if (GIFT.on) { rb.className = 'reward'; rb.textContent = `捡到 ${G.giftsGot || 0}/3 份礼物`; wb.hidden = true; }
-  else if (G.continued) { rb.className = 'reward locked'; rb.textContent = '中途续关过。从 2009 一趟飞完，才能送礼。'; wb.hidden = true; }
-  else { rb.className = 'reward'; rb.textContent = '一趟飞完，可以去送礼了。'; wb.hidden = false; }
+  rb.hidden = true; wb.hidden = true;   // 埋礼物环节已取消（2026-12-11）：通关页不再有送礼提示和入口
   showWin();
   setTimeout(() => show('winOv'), 1600);
 }
@@ -1916,6 +1935,7 @@ function drawCourseRope() {
     ctx.strokeStyle = 'rgba(34,48,74,0.14)'; ctx.lineWidth = 3; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x + 3, p[key] + 4) : ctx.moveTo(p.x + 3, p[key] + 4)); ctx.stroke();   // rope shadow
     ctx.strokeStyle = '#22304a'; ctx.lineWidth = 2.2; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p[key]) : ctx.moveTo(p.x, p[key])); ctx.stroke();
   }
+  if (!CONFIG.laneFlags) return;   // 2026-12-11 Luke：旗子去掉，只留边线
   const spacing = 144, phase = ((G.s * PXW) % spacing + spacing) % spacing;   // v13: was 72, doubled so fewer flags whip past (dizziness)
   for (let x = phase - spacing; x < VW + spacing; x += spacing) {
     const id = Math.round((x - phase) / spacing) - Math.floor(G.s * PXW / spacing), ln = lane(kAtX(x));
@@ -3299,7 +3319,7 @@ function makeCertificate(mode, st, fields) {
   g.strokeStyle = 'rgba(34,48,74,0.05)'; g.lineWidth = 2;
   for (let y = 120; y < 1290; y += 48) { g.beginPath(); g.moveTo(60, y); g.lineTo(1004, y); g.stroke(); }
   if (WIN) for (let i = 0; i < 70; i++) { g.fillStyle = ['#ff9f43', '#2f6fd6', '#f6c94c', '#1fb06f'][i % 4]; g.save(); g.translate(580 + Math.random() * 440, 60 + Math.random() * 300); g.rotate(Math.random() * 3); g.fillRect(-6, -3, 12, 6); g.restore(); }
-  g.fillStyle = AMB; g.font = F(700, 30); g.textAlign = 'left'; g.fillText(WIN ? 'BTC REWIND · 2009 → TODAY' : 'BTC REWIND · LIQUIDATION NOTICE', 80, 110);
+  g.fillStyle = AMB; g.font = F(700, 30); g.textAlign = 'left'; g.fillText(WIN ? 'BITCOIN ODYSSEY · 2009 → TODAY' : 'BITCOIN ODYSSEY · LIQUIDATION NOTICE', 80, 110);
   g.fillStyle = NAVY; g.font = F(700, WIN ? 68 : 104); g.fillText(WIN ? '17 年穿越证明' : '爆仓证明', 76, WIN ? 206 : 216);
   g.fillStyle = '#5d6b85'; g.font = F(500, 28); g.fillText(`No. ${st.date.replace(/\./g, '')}-${String(Math.floor(Math.random() * 9000) + 1000)}`, 82, 262);
   const ax = 790, ay = 360;
