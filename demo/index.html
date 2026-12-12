@@ -2889,8 +2889,8 @@ function drawItems() {
       const e = ERA_ITEM[it.kind], yy = y + Math.sin(G.t * 2.6 + it.k) * 4;
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; addGlow(x, yy, e.glow, 52, 0.95); ctx.restore();
       powerRing(x, yy, 26, e.glow);
-      roundRect(x - 23, yy - 23, 46, 46, 23, LIGHT ? '#fffaf0' : '#2a2444', '#ffffff');
-      ctx.font = `30px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e.icon, x, yy + 1); ctx.textBaseline = 'alphabetic';
+      // 表情的透明度跟着 fillStyle 走，所以先设成不透明
+      ctx.fillStyle = '#ffffff'; ctx.font = `38px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(e.icon, x, yy + 1); ctx.textBaseline = 'alphabetic';
       continue;
     }
     if (it.type === 'heart') {   // 补心：和右上角同一个红色圣诞球
