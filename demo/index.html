@@ -152,12 +152,29 @@
   #topBtns button{font-size:16px;padding:6px 12px}
   .rekt-card img{box-shadow:6px 6px 0 rgba(0,0,0,.35)}
   @media (max-width:520px){ h1{font-size:40px} }
+  /* 手机：音乐和暂停收成图标，分居左右两角，正中留给年月（2026-12-12） */
+  #pauseBtn .pz{display:none}
+  @media (max-width:359px){ button.primary{font-size:20px;padding:12px 14px} .rekt-info .stats{gap:5px} .rekt-info .stat{padding:8px 2px} .rekt-info .stat b{font-size:24px} .rekt-info .stat:first-child b{font-size:16px} .rekt-info .stat span{font-size:13px} .rekt-info .row > button{font-size:16px;white-space:nowrap;padding:12px 4px} .kicker{letter-spacing:0} }
+  @media (max-height:480px) and (min-width:560px){   /* 横屏手机：开始面板压矮，换形象按钮不用滚动就能看到 */
+    .overlay{padding:8px} #startOv .panel{padding:10px 18px;width:min(560px,100%)} #startOv .kicker{display:none} #startOv h1{font-size:32px;margin:0} #heroImg{height:48px}
+    #startOv .sub{margin:0 0 6px} #startOv .rules{padding:6px 12px;margin:0 0 8px;gap:2px 12px} #startOv button.primary{padding:8px 22px} #startOv .best{margin:6px 0} #startOv .row{margin-top:6px!important} #startOv .tiny{margin-top:8px}
+    .panel.rekt{padding:8px 16px;width:min(760px,100%);grid-template-columns:minmax(0,216px) minmax(0,1fr)} .rekt-info h1{font-size:20px!important;margin:2px 0 6px} .rekt-info .stats{margin:6px 0} .rekt-info .stat{padding:5px} .rekt-info .stat b{font-size:24px} .rekt-info .roast{font-size:14px;line-height:1.4} .rekt-info .row{gap:8px;margin-top:6px} .rekt-info .row > button{font-size:16px;padding:7px 8px}
+  }
+  @media (max-width:699px){
+    #topBtns{left:calc(12px + env(safe-area-inset-left,0px));justify-content:space-between;pointer-events:none}
+    #topBtns button{pointer-events:auto;width:44px;height:40px;padding:0;display:grid;place-items:center}
+    #topBtns button[hidden]{display:none}
+    .primary{white-space:nowrap} #topBtns .lb{display:none} #topBtns .ic{position:relative;font-size:32px;line-height:1}
+    #soundBtn.off .ic::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:3px;background:#e8475b;transform:rotate(40deg)}
+    #pauseBtn .pz{display:block;width:14px;height:16px;border:solid currentColor;border-width:0 5px}
+    #pauseBtn.paused .pz{width:0;height:0;border:solid transparent;border-width:9px 0 9px 14px;border-left-color:currentColor}
+  }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="topBtns"><button id="soundBtn">♪ 音乐 关</button><button id="pauseBtn" hidden>暂停</button></div>
-<div class="hint" id="hint" style="display:none">点击喷气上升，松开向下滑落</div>
+<div id="topBtns"><button id="soundBtn" class="off" aria-label="打开音乐"><span class="ic">♪</span><span class="lb"> 音乐 关</span></button><button id="pauseBtn" aria-label="暂停" hidden><span class="ic pz"></span><span class="lb">暂停</span></button></div>
+<div class="hint" id="hint" style="display:none">点一下喷一口往上，不点就往下掉</div>
 
 <!-- 开始 -->
 <div class="overlay" id="startOv">
@@ -167,7 +184,8 @@
     <p class="sub" id="startSub">比特币的 17 年，一趟飞完。</p>
     <div class="gift-banner" id="giftBanner" hidden></div>
     <div class="rules">
-      <b>点</b><span>点击喷气上升，松开向下滑落</span>
+      <b>点</b><span>点一下喷一口往上，不点就往下掉</span>
+      <b>冲</b><span>快速连点 4 下，触发超级跳</span>
       <b>躲</b><span>避开上下边界、碎片与插针</span>
     </div>
     <div class="row" style="margin-bottom:14px" hidden>
@@ -713,6 +731,7 @@ const CONFIG = {
   coinsPerHeart: 100,         // 金币补血槽：攒满补一颗心
   chapterHeal: false,         // 每进一章补一颗心（只开这个≈54%，两个都开≈88%）
   hearts: 3,
+  readyStart: 3, readyResume: 1.5,   // 开局 / 暂停恢复后最多等几秒第一下点击（0 = 不等，原来的行为）
   shareUrl: 'https://claude.ai/artifact/9AcbNk4cZYNx7H4joFwDzz',   // 分享文案里的游戏链接，部署到自己域名后改这里
   weeksPerSec: 8.2,           // 价格段速度（周/秒）：全程约 2 分钟
   originWeeksPerSec: 10,      // 序章（还没有价格）飞得更快
@@ -994,19 +1013,23 @@ let ZF = 1, CH_TOP = 0, CH_BOT = 0, VOL_TOP = 0, VOL_BOT = 0, CY = 0;
 // 画布分辨率：显卡填像素是卡顿的主因（2880×1720 一帧要画好几层全屏图）。背景美术本身铺满屏幕时还不到 1:1，
 // 超过 1.5 倍的高清几乎看不出来，所以按总像素预算在 2 / 1.5 / 1 三档里取最高的一档（取整档，像素层的颗粒才不会大小不一）；
 // 真机上连续掉帧时再自动往下降一档（只降不升）。
+// 刘海 / 圆角 / 底部横条占掉的边距（CSS env），画布里的 HUD 和进度条都要让开；SHORT = 横屏手机这类很矮的屏幕，顶部信息压成一行
+const SAFE = { t: 0, r: 0, b: 0, l: 0 }; let SHORT = false;
+const safeEl = document.createElement('div'); safeEl.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; document.body.appendChild(safeEl);
+function readSafe() { const c = getComputedStyle(safeEl); SAFE.t = parseFloat(c.paddingTop) || 0; SAFE.r = parseFloat(c.paddingRight) || 0; SAFE.b = parseFloat(c.paddingBottom) || 0; SAFE.l = parseFloat(c.paddingLeft) || 0; }
 const DPR_STEPS = [2, 1.5, 1], PX_BUDGET = 3.0e6; let DPR_MAX = 2;
 function resize() {
-  VW = innerWidth; VH = innerHeight;
+  VW = innerWidth; VH = innerHeight; readSafe();
   if (Q.has('vw')) { VW = +Q.get('vw'); VH = +Q.get('vh'); }      // test harness: fixed virtual size
   { const dev = Math.min(DPR_MAX, window.devicePixelRatio || 1); DPR = DPR_STEPS.find(d => d <= dev && VW * VH * d * d <= PX_BUDGET) || 1; if (dev < 1) DPR = dev; }
-  MOBILE = VW < 700; GAP = (MOBILE ? 0.22 : 0.228) * CONFIG.room;   // phones ran ~45% vs desktop ~36% for the human bot; this brings them level
+  MOBILE = VW < 700; SHORT = VH < 480; GAP = (MOBILE ? 0.22 : 0.228) * CONFIG.room;   // phones ran ~45% vs desktop ~36% for the human bot; this brings them level
   cv.width = VW * DPR; cv.height = VH * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (pcv) { const GW = +Q.get('pxw') || 640; PS = Math.max(2, Math.ceil(Math.max(VW / GW, VH / (GW * 9 / 16))));   // cover the 640x360 pixelcore world frame
     pcv.width = Math.ceil(VW / PS); pcv.height = Math.ceil(VH / PS); PS2 = Math.max(1, PS - 1); pcv2.width = Math.ceil(VW / PS2); pcv2.height = Math.ceil(VH / PS2); }
   PXW = MOBILE ? 18 : 24;
   PX = Math.round(VW * (MOBILE ? 0.2 : 0.3));   // phones: rider further left, more road ahead on a narrow screen
-  VOL_BOT = VH - 44; VOL_TOP = VOL_BOT - (MOBILE ? 44 : Math.round(Math.max(46, Math.min(90, VH * 0.11))));   // phones: thinner volume band, taller corridor
-  CH_TOP = MOBILE ? 150 : 96; CH_BOT = VOL_TOP - 14; CY = (CH_TOP + CH_BOT) / 2;
+  VOL_BOT = VH - 44 - SAFE.b; VOL_TOP = VOL_BOT - (MOBILE ? 44 : Math.round(Math.max(46, Math.min(90, VH * 0.11))));   // phones: thinner volume band, taller corridor
+  CH_TOP = (MOBILE ? 150 : 96) + SAFE.t; CH_BOT = VOL_TOP - 14; CY = (CH_TOP + CH_BOT) / 2;
   ZF = MOBILE ? 0.82 : 1;   // phones: zoom in so the course fills the tall screen; physics scales with it so the feel in price terms stays the same
   PHYS = (CH_BOT - CH_TOP) / 526 / ZF; HSC = PXW / 24; HIT = (1 + HSC) / 2;   // tuned on a 1280×760 screen; phones keep a slightly forgiving hitbox (less look-ahead on a narrow screen)
 }
@@ -1196,7 +1219,7 @@ function fudW(f) { if (f.w) return f.w; if (!f.txt) return (f.w = 30); ctx.font 
 let AC = null, master = null, musicTimer = null;
 function ac() {
   if (!AC) { AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.55; master.connect(AC.destination); }
-  if (AC.state === 'suspended') AC.resume(); return AC;
+  if (AC.state !== 'running' && !document.hidden) AC.resume().catch(() => {}); return AC;   // iOS 来电后是 interrupted，也要恢复
 }
 function tone(freq, at, dur, type = 'sine', vol = 0.06, dest) {
   const a = ac(), o = a.createOscillator(), g = a.createGain();
@@ -1235,7 +1258,8 @@ const MUSIC = [
   { bpm: 100, lead: 'triangle', arp: [0, 2, 1, 2, 0, 2, 1, 3], ch: [[261.6, 329.6, 392.0], [196.0, 246.9, 293.7], [220.0, 261.6, 329.6], [174.6, 220.0, 261.6]], hat: true,  v: 0.032 }, // ETF · bright jingle
 ];
 function schedule() {
-  const a = ac(), M = MUSIC[clamp(G.chapter || 0, 0, MUSIC.length - 1)], spb = 60 / M.bpm / 2;
+  const a = ac(); if (a.state !== 'running') return; if (nextT < a.currentTime) nextT = a.currentTime + 0.05;   // 卡顿或后台回来：从现在接着弹，不把欠下的音符一次全放出来
+  const M = MUSIC[clamp(G.chapter || 0, 0, MUSIC.length - 1)], spb = 60 / M.bpm / 2;
   while (nextT < a.currentTime + 0.3) {
     const bar = Math.floor(beat / 8) % 4, ch = M.ch[bar], step = beat % 8;
     const i = M.arp[step], f = i === 3 ? ch[0] * 2 : ch[i] * 2;
@@ -1248,7 +1272,7 @@ function schedule() {
 }
 function setMusic(on) {
   G.music = on;
-  document.getElementById('soundBtn').textContent = '♪ 音乐 ' + (on ? '开' : '关');
+  { const b = document.getElementById('soundBtn'); b.querySelector('.lb').textContent = ' 音乐 ' + (on ? '开' : '关'); b.classList.toggle('off', !on); b.setAttribute('aria-label', on ? '关闭音乐' : '打开音乐'); }
   if (on) { nextT = ac().currentTime + 0.05; clearInterval(musicTimer); musicTimer = setInterval(schedule, 100); master.gain.value = 0.55; }
   else { clearInterval(musicTimer); if (master) master.gain.value = 0; }
 }
@@ -1256,10 +1280,10 @@ function setMusic(on) {
 // ================= flow =================
 const chapterIndex = (s) => { let i = 0; CHAPTERS.forEach((c, j) => { if (s <= c.k + 0.01) i = j; }); return i; };
 function resetRun(fromK = END_K, keepScore = false) {
-  G.s = fromK; G.t = 0; G.hitT = -9;   /* a new run: forget the last run's hit time, or the rider looks up a hit frame from the future and draws nothing for the first seconds */
+  G.s = fromK; G.t = 0; G.t0 = 0; G.lastFlapR = G.runTime && keepScore ? G.runTime : 0; G.hitT = -9;   /* a new run: forget the last run's hit time, or the rider looks up a hit frame from the future and draws nothing for the first seconds */
   const ln = lane(fromK - 0.01);
   G.V = targetV(fromK); G.camL = ln.mid; G.pL = ln.mid; G.vy = 0;
-  G.hearts = CONFIG.hearts; G.inv = 1.5; G.shield = 0; G.magnet = 0; G.updraft = 0; G.eraGot = 0; G.bank = 0; G.heals = 0; G.slow = 1; G.jelly = 0; G.jellyV = 0; G.puff = 0; G.cd = 0; G.flapReq = false; G.flaps = 0;
+  G.hearts = CONFIG.hearts; G.inv = 1.5; G.shield = 0; G.magnet = 0; G.updraft = 0; G.eraGot = 0; G.bank = 0; G.heals = 0; G.slow = 1; G.jelly = 0; G.jellyV = 0; G.puff = 0; G.cd = 0; G.flapReq = false; G.superReq = false; G.ready = 0; G.flaps = 0;
   if (!keepScore) Object.assign(G, { movesDone: [], score: 0, coins: 0, gates: 0, bestCombo: 0, continued: false, laneHits: 0, fudHits: 0, giftsGot: 0, hitList: [], missedList: [], shieldsGot: 0, magnetsGot: 0, missed: 0, runTime: 0, flaps: 0, beh: { hi: 0, lo: 0, mid: 0, idleMax: 0, burst: 0, taps: [], supers: 0 } });
   G.combo = 0; G.comboT = 0; G.bubble = null; G.ui = []; G.flash = 0; G.hitStop = 0; G.newsHold = 0; G.toasts = []; G.parts = []; G.fired = new Set(); G.log = []; perceived.length = 0; botHold = false; botNext = 0; botAim = 0; G.lastFlapT = -9;
   buildItems();
@@ -1274,11 +1298,11 @@ function resetRun(fromK = END_K, keepScore = false) {
   toast(CHAPTERS[G.chapter].name, CHAPTERS[G.chapter].sub, 'chapter');
 }
 function start() {
-  ['startOv', 'overOv', 'winOv', 'pauseOv'].forEach(hide); G.paused = false; document.getElementById('pauseBtn').textContent = '暂停';
+  ['startOv', 'overOv', 'winOv', 'pauseOv'].forEach(hide); G.paused = false; setPauseBtn(false);
   const st = Q.get('start') || window.START_AT, sk = st ? kOf(st.length === 4 ? st + '-01-01' : st) : END_K;   // debug: ?start=2020 / 2020-06-01
   resetRun(Number.isFinite(sk) ? clamp(sk, 1, END_K) : END_K);
   if (typeof V6 !== 'undefined') { V6.st = {}; V6.pst = {}; for (const k of Object.keys(V6.gone || {})) { delete V6.gone[k]; if (V6.get) V6.get(k); } }   // a new run: every chapter's actors start over now, and sheets the last run let go load again before they are needed (not in the middle of a chapter change)
-  G.phase = 'play'; document.getElementById('pauseBtn').hidden = false;
+  G.phase = 'play'; G.ready = BOT ? 0 : CONFIG.readyStart; document.getElementById('pauseBtn').hidden = false;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // so Space flaps instead of re-pressing the start button
   document.getElementById('hint').style.opacity = 0;
 }
@@ -1312,7 +1336,7 @@ function gameOver() {
   document.getElementById('overSub').textContent = `你停在了 ${dateAt(G.s)}` + (c ? ` · 当天收盘 ${fmtPrice(c)}` : '');
   document.getElementById('overStats').innerHTML = statsHTML();
   showRekt();
-  setTimeout(() => show('overOv'), 1100);
+  setTimeout(() => { G.cardAt = performance.now(); show('overOv'); }, 1100);
 }
 function win() {
   G.phase = 'won'; G.wonT = 0; document.getElementById('hint').style.opacity = 0; if (!CONFIG.flappyScore) G.score += 500 + G.hearts * 100; saveBest(true); saveHist(true); sfx('win'); document.getElementById('pauseBtn').hidden = true;
@@ -1322,7 +1346,7 @@ function win() {
   const wb = document.getElementById('winBuryBtn');
   rb.hidden = true; wb.hidden = true;   // 埋礼物环节已取消（2026-12-11）：通关页不再有送礼提示和入口
   showWin();
-  setTimeout(() => show('winOv'), 1600);
+  setTimeout(() => { G.cardAt = performance.now(); show('winOv'); }, 1600);
 }
 const statsHTML = () => { const b = loadBest(), best = Math.max(G.score, (b && b.score) || 0), d = G.phase === 'won' ? fmtDate(LAST_DAY) : dateAt(G.s); return `<div class="stat"><b>${d}</b><span>抵达时间</span></div><div class="stat"><b>${G.score}</b><span>本局得分</span></div><div class="stat"><b>${best}</b><span>个人最佳</span></div>`; };   // the three fields the copy deck (V5 §6) asks for
 const show = (id) => document.getElementById(id).hidden = false;
@@ -1360,7 +1384,8 @@ function update(dt) {
   for (const p of G.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (!p.txt && !p.smoke) p.vy += 260 * dt; if (p.smoke) { p.vx *= 0.96; p.vy *= 0.96; } }
   G.parts = G.parts.filter(p => p.t < p.life);
   if (G.bubble) { G.bubble.t += dt; if (G.bubble.t > G.bubble.life) G.bubble = null; }
-  G.toasts.forEach(t => { t.t += dt; if (t.untilK != null && G.s < t.untilK) t.t = Math.max(t.t, t.life - 0.3); });   // a dated card leaves once the date is ~3 weeks behind, so it never reads as stale G.toasts = G.toasts.filter(t => t.t < t.life);
+  G.toasts.forEach(t => { t.t += dt; if (t.untilK != null && G.s < t.untilK) t.t = Math.max(t.t, t.life - 0.3); });   // a dated card leaves once the date is ~3 weeks behind, so it never reads as stale
+  G.toasts = G.toasts.filter(t => t.t < t.life);
   if (G.phase === 'title') { G.s -= dt * 1.2; if (G.s < TITLE_K1 || G.s > TITLE_K0) G.s = TITLE_K0; const ln = lane(G.s); G.pL = lerp(G.pL, ln.mid, Math.min(1, dt * 2)); camera(dt); return; }
   G.ui = (G.ui || []).filter(p => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; return p.t < p.life; });
   G.flash = Math.max(0, (G.flash || 0) - dt);
@@ -1375,12 +1400,15 @@ function update(dt) {
   }
   if (G.phase !== 'play' || G.paused) return;
   if (G.hitStop > 0) { G.hitStop -= dt; return; }
-  if (G.newsHold > 0) { G.newsHold -= dt; G.flapReq = false; G.superReq = false; G.vy = 0; camera(dt); return; }   // the world waits while a storm bulletin is read
+  if (G.ready > 0) {   // 开局和暂停恢复后：人停在原地等第一下，点了立刻走；一直不点，到时间也会自己开始
+    G.ready -= dt; G.vy = 0; camera(dt); if (!G.flapReq && G.ready > 0) return; G.ready = 0; if (!(G.runTime > 0)) G.t0 = G.t;   // 起步的缓慢加速从真正起飞那一刻算
+  }
+  if (G.newsHold > 0) { G.newsHold -= dt; if (G.newsHold > 0.18) G.flapReq = G.superReq = false; G.vy = 0; camera(dt); return; }   // the world waits while a storm bulletin is read
 
   G.runTime = (G.runTime || 0) + dt;
   const inStorm = STORMS.some(st => G.s > st.k0 - 1 && G.s < st.k1 + 2);      // storms play in slow motion
   G.slow = lerp(G.slow || 1, inStorm ? 0.7 : 1, Math.min(1, dt * 2));
-  const wps = (G.s > ORIGIN_K ? CONFIG.originWeeksPerSec : CONFIG.weeksPerSec) * G.speedMul * G.slow * Math.min(1, 0.35 + G.t * 0.25);
+  const wps = (G.s > ORIGIN_K ? CONFIG.originWeeksPerSec : CONFIG.weeksPerSec) * G.speedMul * G.slow * Math.min(1, 0.35 + (G.t - (G.t0 || 0)) * 0.25);
   const prevS = G.s; G.s = Math.max(0, G.s - wps * dt);
 
   if (BOT) bot(dt);
@@ -1389,28 +1417,29 @@ function update(dt) {
   if (G.flapReq) {
     G.flapReq = false;
     if (G.superReq) {
-      G.superReq = false; G.superFx = 0.7; G.cd = C.flapCooldown; G.lastFlapT = G.t; G.puff = 0.3;
+      G.superReq = false; G.superFx = 0.7; G.cd = C.flapCooldown; G.lastFlapT = G.t; G.lastFlapR = G.runTime; G.puff = 0.3;
       G.vy = -C.flap * PHYS * Math.sqrt(C.superMul) * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1; if (G.beh) G.beh.supers++;
       sfx('gate'); buzz(25); burst(PX, yOf(G.pL), '#ffd27a', 40, 420);
       for (let i = 0; i < 28; i++) G.parts.push({ x: PX - 10 + rand(-6, 6), y: yOf(G.pL) + 12, vx: rand(-60, 60), vy: rand(260, 520), life: rand(0.35, 0.7), t: 0, color: Math.random() < 0.5 ? '#fff3c4' : '#ffb03a', r: rand(2.5, 5), glow: true });
     } else if (G.cd <= 0) {
-      G.vy = -C.flap * PHYS * (G.updraft > 0 ? 1.22 : 1); G.lastFlapT = G.t; G.cd = C.flapCooldown; G.puff = 0.16; G.jellyV = (G.jellyV || 0) + 7; G.flaps = (G.flaps || 0) + 1; if (G.beh) { const tp = G.beh.taps; tp.push(G.t); while (tp.length && G.t - tp[0] > 1) tp.shift(); G.beh.burst = Math.max(G.beh.burst, tp.length); } if (G.flaps === 3) document.getElementById('hint').style.opacity = 0; sfx('puff');
+      G.vy = -C.flap * PHYS * (G.updraft > 0 ? 1.22 : 1); G.lastFlapT = G.t; G.lastFlapR = G.runTime; G.cd = C.flapCooldown; G.puff = 0.16; G.jellyV = (G.jellyV || 0) + 7; G.flaps = (G.flaps || 0) + 1; if (G.beh) { const tp = G.beh.taps; tp.push(G.runTime); while (tp.length && G.runTime - tp[0] > 1) tp.shift(); G.beh.burst = Math.max(G.beh.burst, tp.length); } if (G.flaps === 3) document.getElementById('hint').style.opacity = 0; sfx('puff');
       for (let i = 0; i < 12; i++) G.parts.push({ x: PX - 12, y: yOf(G.pL) + 10, vx: -rand(30, 140), vy: rand(80, 220), life: rand(0.25, 0.5), t: 0, color: Math.random() < 0.5 ? '#ffd27a' : '#ff8a3d', r: rand(2, 4), glow: true });
     } else {     // tapping too fast: the pack sputters
       G.parts.push({ x: PX + 18, y: yOf(G.pL) + 10, vx: rand(20, 50), vy: rand(-10, 10), life: 0.6, t: 0, color: 'rgba(230,235,255,0.5)', r: 4, smoke: true });
     }
   }
-  G.vy = Math.min(C.vyDown * PHYS, G.vy + C.gravity * PHYS * dt);
+  const vy0 = G.vy; G.vy = Math.min(C.vyDown * PHYS, G.vy + C.gravity * PHYS * dt);
   G.jellyV = (G.jellyV || 0) + (-420 * (G.jelly || 0) - 9 * (G.jellyV || 0)) * dt; G.jelly = (G.jelly || 0) + G.jellyV * dt;
-  G.pL -= (G.vy * dt) / ppl();
+  // 位移按这一帧的平均速度算，再补上原来 60 帧算法自带的半步偏移：60Hz 下和原来逐帧一致，30 / 90 / 120 / 144Hz 跳得一样高（原来 24Hz 比 144Hz 矮 15%）
+  G.pL -= ((vy0 + G.vy) / 2 + (G.vy - vy0) / dt / 120) * dt / ppl();
   const py = yOf(G.pL);
-  if (Math.random() < 0.25) G.parts.push({ x: PX - 12, y: py + 10, vx: -rand(20, 50), vy: rand(-10, 10), life: 0.8, t: 0, color: LIGHT ? 'rgba(150,172,205,0.35)' : 'rgba(230,235,255,0.3)', r: rand(3, 6), smoke: true });
+  if (Math.random() < 15 * dt) G.parts.push({ x: PX - 12, y: py + 10, vx: -rand(20, 50), vy: rand(-10, 10), life: 0.8, t: 0, color: LIGHT ? 'rgba(150,172,205,0.35)' : 'rgba(230,235,255,0.3)', r: rand(3, 6), smoke: true });
 
   camera(dt); updateMoves(dt);
   G.heartPop = Math.max(0, (G.heartPop || 0) - dt); G.inv = Math.max(0, G.inv - dt); G.shake = Math.max(0, G.shake - dt * 3); G.wipe = Math.max(0, (G.wipe || 0) - dt); G.magnet = Math.max(0, (G.magnet || 0) - dt); G.updraft = Math.max(0, (G.updraft || 0) - dt);
 
   const ln = lane(G.s), upY = yOf(ln.up), loY = yOf(ln.lo), HB = R * 0.55;   // forgiving hitbox
-  if (G.beh && G.phase === 'play') { const f = (py - upY) / Math.max(1, loY - upY), b = G.beh; f < 0.3 ? b.hi += dt : f > 0.7 ? b.lo += dt : b.mid += dt; b.idleMax = Math.max(b.idleMax, G.t - Math.max(0, G.lastFlapT)); }   // 操作画像：贴上沿/贴下沿/居中的时间、最长不点屏
+  if (G.beh && G.phase === 'play') { const f = (py - upY) / Math.max(1, loY - upY), b = G.beh; f < 0.3 ? b.hi += dt : f > 0.7 ? b.lo += dt : b.mid += dt; b.idleMax = Math.max(b.idleMax, G.runTime - (G.lastFlapR || 0)); }   // 操作画像：贴上沿/贴下沿/居中的时间、最长不点屏
   if (py - HB < upY || py + HB > loY) {
     const top = py - HB < upY;
     G.pL = top ? ln.up - (R + 10) / ppl() : ln.lo + (R + 10) / ppl();
@@ -1520,10 +1549,10 @@ function hurt(why, kind, storm) {
   if (G.inv > 0) return;
   G.lastHit = { why, kind, storm, top: why.includes('上轨') };
   G.log.push(dateAt(G.s) + ' ' + why);
-  (G.hitList = G.hitList || []).push({ date: dateAt(G.s), why, hearts: G.hearts - 1, t: G.t, flapAgo: G.t - G.lastFlapT, cause: storm && storm.short || why }); kind === 'lane' ? G.laneHits++ : G.fudHits++;
+  (G.hitList = G.hitList || []).push({ date: dateAt(G.s), why, hearts: G.hearts - 1, t: G.runTime, flapAgo: G.runTime - (G.lastFlapR || 0), cause: storm && storm.short || why }); kind === 'lane' ? G.laneHits++ : G.fudHits++;
   if (!CONFIG.infiniteHearts) G.hearts--; G.hitT = G.t; G.inv = 1.8; G.shake = 0.45; G.jellyV = (G.jellyV || 0) - 10; G.combo = 0; sfx('hurt');
   G.hitStop = 0.07; G.flash = 0.35;                                    // a beat of freeze + a red edge flash
-  { const rw = MOBILE ? 118 : 132, hx = VW - rw - 12 + 24 + G.hearts * 28, hy = (MOBILE ? 56 : 52) + 22;   // the lost heart breaks apart
+  { const [hx, hy] = heartPos(G.hearts);   // the lost heart breaks apart
     for (let i = 0; i < 10; i++) G.ui.push({ x: hx, y: hy, vx: rand(-120, 120), vy: rand(-180, -40), t: 0, life: 0.8, r: rand(2, 4) }); }
   burst(PX, yOf(G.pL), '#ff6b7d', 22, 260);
   if (G.hearts > 0) {
@@ -2942,7 +2971,8 @@ function drawSpikes() {
     if (!oa) { ctx.fillStyle = '#c23447'; ctx.beginPath(); ctx.arc(x, y2, 3, 0, 7); ctx.fill(); }
   }
 }
-const hudRect = () => CONFIG.uiCenterHud ? [VW / 2 - 170, 0, 340, MOBILE ? 130 : 205] : null;   // date / era chip / score block at the top centre
+const cornerRect = () => { const b = heartBox(), w = MOBILE ? b.rw + 12 : 190; return [VW - SAFE.r - w - 6, 0, w + SAFE.r + 6, b.ry + b.rh + 4]; };   // 右上角：按钮 + 生命值，事件牌子和喊单哥的话不能钻到它们下面
+const hudRect = () => CONFIG.uiCenterHud ? [VW / 2 - (MOBILE ? Math.min(170, VW / 2) : 170), 0, MOBILE ? Math.min(340, VW) : 340, MOBILE || SHORT ? (G.hudBottom || 130) : 205] : null;   // date / era chip / score block at the top centre
 function gateLabels() {   // where each visible story-pipe name goes; the trader's line steers clear of these
   const out = []; ctx.save(); ctx.font = `700 ${MOBILE ? 15 : 19}px ${SANS}`;
   const over = (a, r) => r && a[0] < r[0] + r[2] && a[0] + a[2] > r[0] && a[1] < r[1] + r[3] && a[1] + a[3] > r[1];
@@ -2951,7 +2981,7 @@ function gateLabels() {   // where each visible story-pipe name goes; the trader
     const ln = lane(sp.k), y1 = yOf(lerp(ln.lo, ln.up, sp.from)), y2 = yOf(lerp(ln.lo, ln.up, sp.to));
     const w = ctx.measureText(sp.label).width + 22, h = MOBILE ? 28 : 34, lx = clamp(x - w / 2, 8, VW - w - 8);
     let ly = clamp(sp.story && sp.story.m && V6.im[`G01/${sp.story.m}`] ? Math.min(y2 - MON_H() * 1.4 - h - 4, (y1 + y2) / 2 - h / 2) : (y1 + y2) / 2 - h / 2, 8, VH - h - 8);   // clear of the monster on the pipe end
-    for (const r of [hudRect(), G.toastR]) if (over([lx, ly, w, h], r)) ly = r[1] + r[3] + 8;   // never under the centre HUD or the top message: slide down past them
+    for (const r of [cornerRect(), hudRect(), G.toastR]) if (over([lx, ly, w, h], r)) ly = r[1] + r[3] + 8;   // never under the centre HUD or the top message: slide down past them
     for (let i = 0; i < 3; i++) for (const o of out) if (over([lx, ly, w, h], o.r)) ly = o.r[1] + o.r[3] + 6;   // two close events (OP_RETURN / overflow, 18 days apart): stack, never overlap
     out.push({ t: sp.label, r: [lx, ly, w, h] });
   }
@@ -2977,13 +3007,18 @@ function drawMonsters() {   // each story group's monster rides the end of its f
 function drawTraderSprites() {
   for (const t of G.trSpr || []) { ctx.save(); ctx.globalAlpha = t.a; sprite('npc-trader', Math.floor(G.t * 8 + t.k) % 6, t.x, t.y, MOBILE ? 58 : 76); ctx.restore(); }
 }
+// 台词牌和事件牌压到角色身上的那一下变淡，离开就恢复（范围故意很小：放宽试过，手机上台词可读时间从 1.3 秒掉到 0.8 秒）
+function riderFade([x, y, w, h]) {
+  if (G.phase !== 'play') return 1; const py = yOf(G.pL), dx = Math.max(x - (PX + 24), PX - 24 - (x + w), 0), dy = Math.max(y - (py + 27), py - 27 - (y + h), 0);
+  return 0.35 + 0.65 * clamp(Math.hypot(dx, dy) / 12, 0, 1);
+}
 function drawGateLabels() {   // v16: the event's name on its first pipe, like a headline nailed to it (drawn crisp, outside the pixel pass)
   for (const l of G.trLines || []) {   // the trader's line too
-    ctx.save(); ctx.globalAlpha = l.a; ctx.font = l.font; woodPanel(l.bx, l.by, l.w, l.LH, 8);
+    ctx.save(); ctx.globalAlpha = l.a * riderFade([l.bx, l.by, l.w, l.LH]); ctx.font = l.font; woodPanel(l.bx, l.by, l.w, l.LH, 8);
     ctx.fillStyle = P.ink; ctx.textAlign = 'left'; ctx.fillText(l.txt, l.bx + 11, l.by + l.LH * 0.67); ctx.restore();
   }
   for (const { t, r: [lx, ly, w, h] } of G.gateR || []) {
-    ctx.save(); ctx.font = `700 ${MOBILE ? 15 : 19}px ${SANS}`;
+    ctx.save(); ctx.globalAlpha = riderFade([lx, ly, w, h]); ctx.font = `700 ${MOBILE ? 15 : 19}px ${SANS}`;
     roundRect(lx + 3, ly + 3, w, h, 6, 'rgba(0,0,0,0.3)', null); roundRect(lx, ly, w, h, 6, '#22304a', '#e8475b');
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, lx + w / 2, ly + h * 0.7); ctx.restore();
   }
@@ -3062,7 +3097,7 @@ function drawTrader() {
     const txt = '「' + t.say + '」', w = ctx.measureText(txt).width + 22, LH = MOBILE ? 30 : 34;
     // he always gets his line: try beside him on the right, then the left, then under his soapbox; skip only a spot that would cover the top message, the rider's bubble or the screen edge
     const hit = (r, a) => r && a[0] < r[0] + r[2] && a[0] + a[2] > r[0] && a[1] < r[1] + r[3] && a[1] + a[3] > r[1];
-    const spot = [[x + 18, y - 38], [x - 18 - w, y - 38], [x - w / 2, y + 48]].find(([sx, sy]) => sx >= 16 && sx + w <= VW - 16 && sy >= 8 && !hit(G.toastR, [sx, sy, w, LH]) && !hit(G.bubbleR, [sx, sy, w, LH]) && !(G.gateR || []).some(g => hit(g.r, [sx, sy, w, LH])) && !hit(hudRect(), [sx, sy, w, LH]));
+    const spot = [[x + 18, y - 38], [x - 18 - w, y - 38], [x - w / 2, y + 48]].find(([sx, sy]) => sx >= 16 && sx + w <= VW - 16 && sy >= 8 && !hit(G.toastR, [sx, sy, w, LH]) && !hit(G.bubbleR, [sx, sy, w, LH]) && !(G.gateR || []).some(g => hit(g.r, [sx, sy, w, LH])) && !hit(cornerRect(), [sx, sy, w, LH]) && !hit(hudRect(), [sx, sy, w, LH]));
     if (!spot) continue;
     const [bx, by] = spot; G.trLines.push({ txt, bx, by, w, LH, a: edgeA, font: ctx.font });   // drawn crisp after the pixel pass
   }
@@ -3091,12 +3126,13 @@ function drawCrosshair() {
 
 function drawTapCue() {
   // first-run onboarding right next to the rider, replaces reading the rules
-  if (G.phase !== 'play' || (G.flaps || 0) >= 3 || G.t > 9 || BOT) return;
+  const wait = G.ready > 0 && (G.flaps || 0) > 0;   // 暂停恢复后等第一下
+  if (G.phase !== 'play' || BOT || (!wait && ((G.flaps || 0) >= 3 || G.t > 9))) return;
   const x = PX, y = yOf(G.pL), p = (G.t * 1.6) % 1, a = 1 - p;
   ctx.save();
   ctx.strokeStyle = `rgba(255,255,255,${0.85 * a})`; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(x, y, 30 + p * 34, 0, 7); ctx.stroke();
-  const tx = x + 62, ty = y - 46, txt = (G.flaps || 0) === 0 ? '点一下 · 往上喷' : '再点 · 别碰边界';
+  const tx = x + 62, ty = y - 46, txt = wait ? '点一下 · 继续飞' : (G.flaps || 0) === 0 ? '点一下 · 往上喷' : '再点 · 别碰边界';
   ctx.font = `17px ${PIX}`;
   const w = ctx.measureText(txt).width + 24;
   ctx.fillStyle = 'rgba(30,42,70,0.88)'; ctx.beginPath(); ctx.roundRect(tx, ty - 16, w, 32, 16); ctx.fill();
@@ -3108,7 +3144,7 @@ function drawTapCue() {
 function drawPlayer() {
   if (G.phase === 'over' && (G.overT || 0) > 1.2) return;
   const y = yOf(G.pL), x = PX;
-  if (G.inv > 0 && G.phase === 'play' && Math.floor(G.t * 12) % 2 === 0) return;
+  if (G.inv > 0 && G.hitT >= 0 && G.phase === 'play' && Math.floor(G.t * 12) % 2 === 0) return;
   if (LIGHT && G.phase === 'play') {
     // contact shadow on the lower course rope: smaller and fainter the higher you fly
     const yl = yOf(lane(G.s).lo), dist = Math.max(0, yl - y), a = clamp(0.28 - dist / 900, 0.06, 0.28), sw = clamp(30 - dist / 18, 10, 30);
@@ -3450,25 +3486,31 @@ const REPORT = [
 // HUD: only date + price (left), hearts + score (right). Everything else appears only when it matters.
 const HUDNUM = { ms: 0, close: 0, at: 0 };
 const BEARS = [['2011-06-08', '2011-11-20', '2011 年熊市'], ['2014-01-01', '2015-08-31', '2014 年熊市'], ['2018-01-01', '2018-12-31', '2018 年熊市'], ['2022-01-01', '2022-12-31', '2022 年熊市']].map(([a, b, n]) => [Date.parse(a), Date.parse(b), n]);
+// 生命值底板：位置只在这里算一次（受伤时碎心的动画也用它）；手机上收窄，给正中的年月和章节名让位
+const heartBox = () => { const rw = MOBILE ? 80 : 108, rh = MOBILE ? 32 : 44; return { rw, rh, rx: VW - SAFE.r - rw - 12, ry: SAFE.t + (VW < 360 ? 102 : MOBILE ? 60 : 56) }; };
+const heartPos = (i) => { const b = heartBox(), gap = MOBILE ? 23 : 30; return [b.rx + b.rw / 2 + (i - (CONFIG.hearts - 1) / 2) * gap, b.ry + b.rh / 2]; };
 function drawHUD() {
   const k = clamp(G.s, 0, END_K), ms = dayMs(k), now = performance.now();
   if (!HUDNUM.ms || now - HUDNUM.at >= CONFIG.numEvery * 1000 || G.phase !== 'play') { HUDNUM.ms = ms; HUDNUM.close = dailyClose(ms); HUDNUM.at = now; }   // 价格按 numEvery 刷新，不再每帧跳
   const close = HUDNUM.close;
-  if (MOBILE) { const tg = ctx.createLinearGradient(0, 0, 0, 138); const tc = LIGHT ? '255,253,248' : '12,10,30'; tg.addColorStop(0, `rgba(${tc},0.8)`); tg.addColorStop(0.7, `rgba(${tc},0.45)`); tg.addColorStop(1, `rgba(${tc},0)`); ctx.fillStyle = tg; ctx.fillRect(0, 0, VW, 138); }   // phones: the course fades out under the readouts
+  if (MOBILE) { const tg = ctx.createLinearGradient(0, 0, 0, 138 + SAFE.t); const tc = LIGHT ? '255,253,248' : '12,10,30'; tg.addColorStop(0, `rgba(${tc},0.8)`); tg.addColorStop(0.7, `rgba(${tc},0.45)`); tg.addColorStop(1, `rgba(${tc},0)`); ctx.fillStyle = tg; ctx.fillRect(0, 0, VW, 138 + SAFE.t); }   // phones: the course fades out under the readouts
   const plate = (x, y, w, h) => roundRect(x, y, w, h, 12, LIGHT ? '#fffaf0' : '#191433', null);   // solid: nothing from the course shows through the readouts
   if (CONFIG.uiCenterHud) {   // 上方正中一列，全部居中：年月 / 章节名（熊市时旁边加一个红色「熊市」） / 分数
     const d = new Date(Math.max(ms, GENESIS)), ym = `${d.getUTCFullYear()}.${p2(d.getUTCMonth() + 1)}`, cx = Math.round(VW / 2);
     const ci = G.phase === 'play' && G.chapter != null ? G.chapter : chapterIndex(G.s), name = CHAPTERS[ci] ? CHAPTERS[ci].name.replace(/^.*·\s*/, '') : '', bear = false;   // 2026-12-11 UI 精简：只留章节名一个标签（「熊市」红标去掉）
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const fs = MOBILE ? 42 : 60; ctx.font = `${fs}px ${PIX}`; let y = (MOBILE ? 12 : 14) + fs; pxText(ym, cx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3);
-    const lf = MOBILE ? 24 : 32, bh = lf + 14, by = y + 12; ctx.font = `${lf}px ${PIX}`;
-    const nw = Math.round(ctx.measureText(name).width) + 28, tw = bear ? Math.round(ctx.measureText('熊市').width) + 24 : 0, gap = bear ? 8 : 0, x0 = Math.round(cx - (nw + gap + tw) / 2);
+    const fs = SHORT ? 32 : MOBILE ? 42 : 60, lf = SHORT ? 16 : MOBILE ? 24 : 32, bh = lf + (SHORT ? 10 : 14); ctx.font = `${fs}px ${PIX}`; let y = SAFE.t + (SHORT ? 6 : MOBILE ? 12 : 14) + fs, ymx = cx;
+    const row = SHORT ? Math.round(ctx.measureText(ym).width) : 0;   // 横屏手机：年月和章节名并排一行，不再往下占三行
+    if (SHORT) { ctx.font = `${lf}px ${PIX}`; ymx = Math.round(cx - (ctx.measureText(name).width + 28 + 10) / 2); ctx.font = `${fs}px ${PIX}`; }
+    pxText(ym, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3);
+    const by = SHORT ? Math.round(y - fs * 0.36 - bh / 2) : y + 12; ctx.font = `${lf}px ${PIX}`;
+    const nw = Math.round(ctx.measureText(name).width) + 28, tw = bear ? Math.round(ctx.measureText('熊市').width) + 24 : 0, gap = bear ? 8 : 0, x0 = SHORT ? Math.round(ymx + row / 2 + 10) : Math.round(cx - (nw + gap + tw) / 2);
     const era = (ERA_STYLES[ci] || {}).deep || '#22304a';
     roundRect(x0, by + 3, nw, bh, 4, 'rgba(10,10,22,0.6)', null); roundRect(x0, by, nw, bh, 4, era, '#fffaf0');
     ctx.fillStyle = '#fffaf0'; ctx.fillText(name, x0 + nw / 2, by + bh / 2 + lf * 0.38);
     if (bear) { const bx = x0 + nw + gap; roundRect(bx, by + 3, tw, bh, 4, 'rgba(10,10,22,0.6)', null); roundRect(bx, by, tw, bh, 4, '#c8323f', '#fffaf0'); ctx.fillStyle = '#fffaf0'; ctx.fillText('熊市', bx + tw / 2, by + bh / 2 + lf * 0.38); }
-    y = by + bh + 6;
-    if (CONFIG.uiScore) { const sf = MOBILE ? 26 : 38; ctx.font = `${sf}px ${PIX}`; y += sf; pxText(`SCORE: ${G.score}`, cx, y, '#ffd27a', 'rgba(16,18,32,0.94)', 2); }
+    y = SHORT ? y + 2 : by + bh + 6;
+    if (CONFIG.uiScore) { const sf = SHORT ? 20 : MOBILE ? 26 : 38; ctx.font = `${sf}px ${PIX}`; y += sf; pxText(`SCORE: ${G.score}`, cx, y, '#ffd27a', 'rgba(16,18,32,0.94)', 2); }
     G.hudBottom = y + 8;
     ctx.restore();
   } else {
@@ -3484,10 +3526,10 @@ function drawHUD() {
   if (showChg) { const tw = ctx.measureText(priceTxt + '  ').width; ctx.fillStyle = chg >= 0 ? P.good : P.bad; ctx.font = `700 ${MOBILE ? 15 : 16}px ${PIX}`; ctx.fillText((chg >= 0 ? '▲' : '▼') + Math.abs(chg).toFixed(0) + '%', 26 + tw, MOBILE ? 68 : 78); }
   }
   // right: hearts big, score under; a thin bar under the hearts fills toward the next coin heal
-  const rw = MOBILE ? 118 : 132, rx = VW - rw - 12, ry = MOBILE ? 56 : 52;
+  const { rw, rx, ry } = heartBox();
   const scoreHere = CONFIG.uiScore && !CONFIG.uiCenterHud;
-  plate(rx, ry, rw, scoreHere ? 64 : 44);
-  const pop = Math.max(0, G.heartPop || 0); for (let i = 0; i < CONFIG.hearts; i++) ornament(rx + 24 + i * 28, ry + 22, i < G.hearts, i === G.hearts - 1 ? 9 + pop * 8 : 9);
+  plate(rx, ry, rw, scoreHere ? 64 : heartBox().rh);
+  const pop = Math.max(0, G.heartPop || 0); for (let i = 0; i < CONFIG.hearts; i++) { const [hx, hy] = heartPos(i); ornament(hx, hy, i < G.hearts, (i === G.hearts - 1 ? 9 + pop * 8 : 9) * (MOBILE ? 0.8 : 1)); }
   const fill = clamp((G.bank || 0) / CONFIG.coinsPerHeart, 0, 1);
   if (fill >= 0.5 && G.hearts < CONFIG.hearts) { ctx.fillStyle = `rgba(${P.grid},0.15)`; ctx.fillRect(rx + 14, ry + 38, rw - 28, 3); ctx.fillStyle = '#e0a21b'; ctx.fillRect(rx + 14, ry + 38, (rw - 28) * fill, 3); }
   if (scoreHere) { ctx.textAlign = 'right'; ctx.fillStyle = P.gold; ctx.font = `700 18px ${PIX}`; ctx.fillText(String(G.score), rx + rw - 14, ry + 58);
@@ -3511,7 +3553,8 @@ function drawHUD() {
     for (const [t, c] of chips) { const cw = ctx.measureText(t).width + 20; roundRect(cx, 100, cw, 26, 13, c, null); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(t, cx + cw / 2, 118); cx += cw + 8; }
   }
   // one message at a time, top centre
-  const t0 = G.toasts[G.toasts.length - 1], t = t0 && (CONFIG.uiEvents || t0.kind === 'chapter' || t0.kind === 'storm' || t0.kind === 'trader' || t0.news) ? t0 : null;   // storm bulletins stay: the game pauses for them (Niq) G.toastR = null;
+  const t0 = G.toasts[G.toasts.length - 1], t = t0 && (CONFIG.uiEvents || t0.kind === 'chapter' || t0.kind === 'storm' || t0.kind === 'trader' || t0.news) ? t0 : null;   // storm bulletins stay: the game pauses for them (Niq)
+  G.toastR = null;   // 没有快讯时清掉占位，事件牌和台词才不会躲一个看不见的框
   if (t) {
     let a = Math.min(1, t.t * 8, (t.life - t.t) * 6);   // quick in, quick out: never lingers half-transparent
     // phones: once read, a message over the top of the course steps back so the road ahead shows through
@@ -3519,12 +3562,13 @@ function drawHUD() {
     ctx.globalAlpha = Math.max(0, a);
     const big = t.kind === 'chapter', loud = big || t.kind === 'storm' || t.news, tcx = VW / 2,   // loud: the bulletins the game pauses for read at chapter size (the pixel font snaps 14 px down to an unreadable 8)
       ty = CONFIG.uiCenterHud ? (G.hudBottom || 130) + 14 : MOBILE ? 132 : 18;   // every message lives in the top band, never over the flight path
-    ctx.font = `700 ${loud ? (MOBILE ? 24 : 30) : 17}px ${SANS}`; const tw = ctx.measureText(t.title).width;
+    ctx.font = `700 ${loud ? (SHORT ? 17 : MOBILE ? 24 : 30) : 17}px ${SANS}`; const tw = ctx.measureText(t.title).width;
     ctx.font = `600 ${loud ? 16 : 14}px ${SANS}`; const sw = t.sub ? ctx.measureText(t.sub).width : 0;
-    const ww = Math.min(VW - 24, Math.max(tw, sw) + 40), hh = t.sub ? (loud ? 78 : 58) : (loud ? 52 : 38);
+    const slim = SHORT, ww = Math.min(VW - 24, Math.max(tw, slim ? 0 : sw) + 40), hh = slim ? 36 : t.sub ? (loud ? 78 : 58) : (loud ? 52 : 38);   // 横屏手机：快讯压成一行，不盖住航道
     if (a > 0.05) G.toastR = [tcx - ww / 2, ty - 14, ww, hh + 20];   // where the message actually is, so the trader's line can avoid it instead of waiting for it
     const isReport = t.kind === 'storm' || t.kind === 'event';
-    if (isReport && LIGHT) {
+    if (isReport && LIGHT && slim) { const R0 = REPORT[chapterIndex(G.s)]; roundRect(tcx - ww / 2, ty, ww, hh, 10, R0.bg, R0.edge); }
+    else if (isReport && LIGHT) {
       const R0 = REPORT[chapterIndex(G.s)];
       roundRect(tcx - ww / 2 + 3, ty + 4, ww, hh, 10, 'rgba(34,48,74,0.85)', null);
       roundRect(tcx - ww / 2, ty, ww, hh, 10, R0.bg, null); ctx.strokeStyle = R0.edge; ctx.lineWidth = 2; ctx.stroke();
@@ -3536,15 +3580,15 @@ function drawHUD() {
     if (big) { roundRect(tcx - ww / 2 + 3, ty + 4, ww, hh, 16, 'rgba(34,48,74,0.35)', null); roundRect(tcx - ww / 2, ty, ww, hh, 16, LIGHT ? 'rgba(255,252,244,0.97)' : 'rgba(20,16,40,0.92)', LIGHT ? '#22304a' : 'rgba(255,255,255,0.5)'); const ec = (ERA_STYLES[G.chapter] || {}).deep; if (ec) { ctx.fillStyle = ec; ctx.fillRect(tcx - 28, ty + 6, 56, 4); } }
     ctx.textAlign = 'center';
     ctx.fillStyle = t.kind === 'trader' ? '#ffffff' : ({ chapter: P.ink, gate: P.soft, storm: LIGHT ? '#e8475b' : '#ffcf7a', miss: P.mute }[t.kind] || P.ink);
-    ctx.font = `700 ${loud ? (MOBILE ? 24 : 30) : 17}px ${SANS}`; ctx.fillText(t.title, tcx, ty + (loud ? 38 : 26), ww - 20);
-    if (t.sub) { ctx.fillStyle = P.mute; ctx.font = `600 ${loud ? 16 : 14}px ${SANS}`; ctx.fillText(t.sub, tcx, ty + (loud ? 64 : 47), ww - 20); }
+    ctx.font = `700 ${loud ? (SHORT ? 17 : MOBILE ? 24 : 30) : 17}px ${SANS}`; ctx.fillText(t.title, tcx, ty + (slim ? 25 : loud ? 38 : 26), ww - 20);
+    if (t.sub && !slim) { ctx.fillStyle = P.mute; ctx.font = `600 ${loud ? 16 : 14}px ${SANS}`; ctx.fillText(t.sub, tcx, ty + (loud ? 64 : 47), ww - 20); }
     ctx.globalAlpha = 1;
   }
   drawTimeline(k);
 }
 // the 17-year route along the bottom: one colour per era, storms ahead as red ticks, the rider as a bead
 function drawTimeline(k) {
-  const big = !MOBILE, bx = 18, bw = VW - 36, bh = big ? 12 : 8, by = VH - (big ? 26 : 22), br = big ? 10 : 7, px = (kk) => bx + bw * clamp(1 - kk / END_K, 0, 1), now = px(k);
+  const big = !MOBILE, bx = 18 + SAFE.l, bw = VW - 36 - SAFE.l - SAFE.r, bh = big ? 12 : 8, by = VH - SAFE.b - (big ? 26 : 22), br = big ? 10 : 7, px = (kk) => bx + bw * clamp(1 - kk / END_K, 0, 1), now = px(k);
   ctx.save();
   const fl = ctx.createLinearGradient(0, by - 34, 0, VH); const fc = LIGHT ? '255,255,255' : '10,12,30';   // a soft floor that the course fades into before the progress bar
   fl.addColorStop(0, `rgba(${fc},0)`); fl.addColorStop(0.5, `rgba(${fc},0.85)`); fl.addColorStop(1, `rgba(${fc},0.95)`); ctx.fillStyle = fl; ctx.fillRect(0, by - 34, VW, VH - by + 34);
@@ -3674,7 +3718,7 @@ function makeCertificate(mode, st, fields) {
   for (const [k, v] of fields) {
     g.textAlign = 'left'; g.fillStyle = '#5d6b85'; g.font = F(500, 26); g.fillText(k, 82, fy);
     g.fillStyle = k === '获得称号' ? (WIN ? GREEN : RED) : NAVY; g.font = F(700, k === '死因' ? 30 : 38);
-    const lines = wrapText(g, v, 500).slice(0, 2); lines.forEach((l, i) => g.fillText(l, 82, fy + 42 + i * 36)); fy += 64 + lines.length * 36;
+    let lines = wrapText(g, v, 500); { const f0 = g.font; for (let px = parseInt((f0.match(/(\d+)px/) || [])[1], 10); lines.length > 1 && lines[lines.length - 1].length <= 2 && px > 22; ) { px -= 2; g.font = f0.replace(/\d+px/, px + 'px'); lines = wrapText(g, v, 500); } } lines = lines.slice(0, 2);   /* 只剩一两个字掉到下一行时，缩一点字号收回来 */ lines.forEach((l, i) => g.fillText(l, 82, fy + 42 + i * 36)); fy += 64 + lines.length * 36;
   }
   const cx0 = 82, cx1 = 998, cy0 = 800, cy1 = 930, lo = lg(0.05), hi = lg(130000);
   const X = (j) => cx0 + (j / (N - 1)) * (cx1 - cx0), Y = (p) => cy1 - (lg(p) - lo) / (hi - lo) * (cy1 - cy0);
@@ -3685,7 +3729,7 @@ function makeCertificate(mode, st, fields) {
   if (WIN) { g.fillStyle = '#f6c94c'; g.strokeStyle = NAVY; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 26, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(dx + Math.cos(a) * r, dy + Math.sin(a) * r); } g.closePath(); g.fill(); g.stroke(); }
   else { g.strokeStyle = RED; g.lineWidth = 9; g.beginPath(); g.moveTo(dx - 20, dy - 20); g.lineTo(dx + 20, dy + 20); g.moveTo(dx + 20, dy - 20); g.lineTo(dx - 20, dy + 20); g.stroke(); }
   g.fillStyle = WIN ? GREEN : RED; g.font = F(700, 28); g.textAlign = dx > 700 ? 'right' : 'left'; g.fillText(WIN ? '飞到了今天' : '你在这里爆仓', dx + (dx > 700 ? -30 : 34), dy - 28);
-  g.fillStyle = '#5d6b85'; g.font = F(600, 22); g.textAlign = 'left'; g.fillText('创世 · 2009', dx < cx0 + 60 && dy > cy1 - 50 ? cx0 + 44 : cx0, cy1 + 34);   // clear of the X when you fell at the very start g.textAlign = 'right'; g.fillText('终点 · 今天', cx1, cy1 + 34);
+  g.fillStyle = '#5d6b85'; g.font = F(600, 22); g.textAlign = 'left'; g.fillText('创世 · 2009', dx < cx0 + 60 && dy > cy1 - 50 ? cx0 + 44 : cx0, cy1 + 34);   /* clear of the X when you fell at the very start */ g.textAlign = 'right'; g.fillText('终点 · 今天', cx1, cy1 + 34);
   // headline bubble
   g.fillStyle = NAVY; rr(70, 972, 940, 140, 28); g.fill(); { const tx = clamp(dx, 120, 960); g.beginPath(); g.moveTo(tx - 30, 972); g.lineTo(tx, 944); g.lineTo(tx + 30, 972); g.fill(); }   // the bubble points at where the run ended
   g.fillStyle = CREAM; g.textAlign = 'left';
@@ -3744,28 +3788,37 @@ function tapIn() {
   G.tapLast = now; G.tapN = (G.tapN || 0) + 1;
   if (G.tapArmed && C.superTaps > 0 && G.tapN >= C.superTaps) { G.superReq = true; G.tapN = 0; if (!C.superChain) G.tapArmed = false; }
 }
-const down = (e) => { if (e.target.closest && e.target.closest('button,input')) return; if (G.phase === 'play' && !G.paused) { G.flapReq = true; tapIn(); } };
+const down = (e) => { if (e.button > 0) return; if (e.target.closest && e.target.closest('button,input')) return; if (G.phase === 'play' && !G.paused) { G.flapReq = true; tapIn(); } };
 const up = () => { G.hold = false; };
 cv.addEventListener('pointerdown', down); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+cv.addEventListener('contextmenu', (e) => e.preventDefault());   // 右键 / 安卓长按不弹菜单，也不算一次点击
 const KEYS = ['Space', 'ArrowUp', 'KeyW'];
 addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input,textarea,select')) return;
+  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {   // 键盘也能继续和重开；结算卡要先露出一会儿，免得死前连按直接跳过
+    if (G.phase === 'play' && G.paused && !document.getElementById('pauseOv').hidden) { e.preventDefault(); togglePause(); return; }
+    const ov = G.phase === 'over' ? 'overOv' : G.phase === 'won' ? 'winOv' : '';
+    if (ov) { e.preventDefault(); if (!document.getElementById(ov).hidden && performance.now() - (G.cardAt || 0) > 900) start(); return; }
+  }
   if (KEYS.includes(e.code)) { e.preventDefault(); if (e.repeat) return; if (G.phase === 'play' && !G.paused) { G.flapReq = true; tapIn(); } else if (G.phase === 'title') start(); }
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
 });
 addEventListener('keyup', (e) => { if (KEYS.includes(e.code)) { G.hold = false; if (G.phase === 'play') e.preventDefault(); } });
 addEventListener('blur', () => { if (G.phase === 'play' && !G.paused && !BOT) togglePause(); });
+document.addEventListener('visibilitychange', () => { if (AC) { if (document.hidden) AC.suspend().catch(() => {}); else if (G.music) AC.resume().catch(() => {}); } });   // 切走就静音，回来接着放
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.phase === 'play' && !G.paused && !BOT) togglePause(); });
+function setPauseBtn(p) { const b = document.getElementById('pauseBtn'); b.querySelector('.lb').textContent = p ? '继续' : '暂停'; b.classList.toggle('paused', p); b.setAttribute('aria-label', p ? '继续' : '暂停'); }
 function togglePause() {
   if (G.phase !== 'play') return;
-  G.paused = !G.paused; G.flapReq = false;
-  document.getElementById('pauseBtn').textContent = G.paused ? '继续' : '暂停';
+  G.paused = !G.paused; G.flapReq = false; G.superReq = false; G.tapN = 0; if (!G.paused && !BOT) G.ready = Math.max(G.ready || 0, CONFIG.readyResume);
+  setPauseBtn(G.paused);
   document.getElementById('pauseSub').textContent = '飞行已暂停。';
   G.paused ? show('pauseOv') : hide('pauseOv');
 }
 function goHome() {
   ['overOv', 'winOv', 'pauseOv'].forEach(hide); show('startOv');
   G.phase = 'title'; G.paused = false; G.s = TITLE_K0; G.toasts = []; G.parts = [];
-  document.getElementById('pauseBtn').hidden = true; document.getElementById('pauseBtn').textContent = '暂停';
+  document.getElementById('pauseBtn').hidden = true; setPauseBtn(false);
   document.getElementById('hint').style.opacity = 0;
 }
 document.querySelectorAll('.homeBtn').forEach(b => b.onclick = goHome);
@@ -3775,32 +3828,37 @@ document.getElementById('startBtn').onclick = () => { start(); };
 document.getElementById('startOv').addEventListener('click', (e) => { if (G.phase !== 'title' || e.target.closest('button,input,textarea,select,details,summary,a,label')) return; start(); });
 document.getElementById('againBtn').onclick = start;
 document.getElementById('retryBtn').onclick = start;
-document.getElementById('contBtn').onclick = () => { hide('overOv'); resetRun(CHAPTERS[chapterIndex(G.s)].k, true); G.continued = true; G.phase = 'play'; document.getElementById('pauseBtn').hidden = false; };
+document.getElementById('contBtn').onclick = () => { hide('overOv'); resetRun(CHAPTERS[chapterIndex(G.s)].k, true); G.continued = true; G.phase = 'play'; G.ready = CONFIG.readyResume; document.getElementById('pauseBtn').hidden = false; };
 document.getElementById('pauseBtn').onclick = togglePause;
 document.getElementById('soundBtn').onclick = () => setMusic(!G.music);
 document.querySelectorAll('#speedSeg button').forEach(b => b.onclick = () => { document.querySelectorAll('#speedSeg button').forEach(x => x.classList.remove('on')); b.classList.add('on'); G.speedMul = +b.dataset.v; });
 document.getElementById('avatarBtn').onclick = () => document.getElementById('avatarIn').click();
 // Avatar: an uploaded file, or ?avatar=<image url> from the character generator (host must send CORS headers)
+const AVATAR_MAX = 800;
 function trimmed(img) {
   try {
-    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
-    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const sc = Math.min(1, AVATAR_MAX / Math.max(img.naturalWidth, img.naturalHeight));   // 手机照片动辄 4000px：先缩小，再裁边、再逐帧画
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * sc)); c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
     const d = g.getImageData(0, 0, c.width, c.height).data;
     let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
     for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 16) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 < 0) return img;
-    const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
-    o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+    let w = x1 - x0 + 1, h = y1 - y0 + 1; const o = document.createElement('canvas');
+    const solid = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].every(([x, y]) => d[(y * c.width + x) * 4 + 3] > 240);
+    if (solid && w > h) { x0 += Math.round((w - h) / 2); w = h; }   // 没抠图的横向照片：取正中的方形，不然会横着盖住航道和卡片
+    o.width = w; o.height = Math.max(h, Math.round(w / 1.2));       // 抠过图但很宽的：上下补透明，等比缩进角色的位置
+    o.getContext('2d').drawImage(c, x0, y0, w, h, 0, (o.height - h) / 2, w, h);
     return o;
   } catch (e) { G.avatarTainted = true; return img; }       // no CORS: still drawable, just not trimmable
 }
 function loadAvatar(src, cors) {
   const img = new Image(); if (cors) img.crossOrigin = 'anonymous';
-  img.onload = () => { G.avatar = trimmed(img); G.avatarCustom = src !== window.DEFAULT_AVATAR && src !== 'default-avatar.png'; try { document.getElementById('heroImg').src = G.avatar.toDataURL ? G.avatar.toDataURL() : src; } catch (e) { document.getElementById('heroImg').src = src; } if (src !== window.DEFAULT_AVATAR && src !== 'default-avatar.png') document.getElementById('avatarBtn').textContent = '✓ 已换成你的形象'; };
-  img.onerror = () => { if (cors) loadAvatar(src, false); };
+  img.onload = () => { G.avatarTainted = false; G.avatar = trimmed(img); if (src.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(src), 1000); G.avatarCustom = src !== window.DEFAULT_AVATAR && src !== 'default-avatar.png'; try { document.getElementById('heroImg').src = G.avatar.toDataURL ? G.avatar.toDataURL() : src; } catch (e) { document.getElementById('heroImg').src = src; } if (src !== window.DEFAULT_AVATAR && src !== 'default-avatar.png') document.getElementById('avatarBtn').textContent = '✓ 已换成你的形象'; };
+  img.onerror = () => { if (cors) loadAvatar(src, false); else if (src.startsWith('blob:')) document.getElementById('avatarBtn').textContent = '这张图打不开，换一张试试'; };
   img.src = src;
 }
-document.getElementById('avatarIn').onchange = (e) => { const f = e.target.files[0]; if (f) loadAvatar(URL.createObjectURL(f), false); };
+document.getElementById('avatarIn').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadAvatar(URL.createObjectURL(f), false); };   // 清空选择，同一张图改过后还能再选
 loadAvatar(Q.get('avatar') || window.DEFAULT_AVATAR || 'default-avatar.png', !!Q.get('avatar'));   // built-in default: the generated full-body character
 G.avatarFlip = Q.has('flip');
 
@@ -4036,7 +4094,7 @@ if (Q.has('prof')) { window.__CFG = CONFIG; window.__PROF = {}; const W = (n, f)
 requestAnimationFrame(frame);
 window.__G = G;
 if (BOT || Q.has('sim')) {
-  window.__lane = lane; window.__geo = () => ({ fudY, fudW, xOf, yOf, R, HIT, PX, ppl: ppl() }); window.__step = (n) => { for (let i = 0; i < n && G.phase === 'play'; i++) update(1 / 60); };   // test harness: corridor at k, and stepping without rendering
+  window.__lane = lane; window.__geo = () => ({ fudY, fudW, xOf, yOf, R, HIT, PX, ppl: ppl() }); window.__step = (n, dt = 1 / 60) => { for (let i = 0; i < n && G.phase === 'play'; i++) update(dt); };   // test harness: corridor at k, and stepping without rendering
   window.__sim = (secs) => { for (let i = 0; i < secs * 60 && G.phase === 'play'; i++) update(1 / 60); render(); return { s: +G.s.toFixed(1), date: dateAt(G.s), hearts: G.hearts, laneHits: G.laneHits, fudHits: G.fudHits, score: G.score, coins: G.coins, gates: G.gates, phase: G.phase }; };
   window.__cfg = CONFIG; window.__start = start;
   window.__closeup = (sc = 5) => {   // debug: freeze and draw the player big in the middle of the screen
