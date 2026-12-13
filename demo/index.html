@@ -1411,7 +1411,7 @@ function update(dt) {
     return;
   }
   if (G.phase !== 'play' || G.paused) return;
-  if (G.hitStop > 0) { G.hitStop -= dt; return; }
+  if (G.hitStop > 0) { G.hitStop -= dt; dt *= 0.3; }   // the beat after a hit is slow motion, not a dead stop: a full stop read as the rider stuttering
   if (G.ready > 0) {   // 开局和暂停恢复后：人停在原地等第一下，点了立刻走；一直不点，到时间也会自己开始
     G.ready -= dt; G.vy = 0; camera(dt); if (!G.flapReq && G.ready > 0) return; G.ready = 0; if (!(G.runTime > 0)) G.t0 = G.t;   // 起步的缓慢加速从真正起飞那一刻算
   }
@@ -1453,9 +1453,9 @@ function update(dt) {
   const ln = lane(G.s), upY = yOf(ln.up), loY = yOf(ln.lo), HB = R * 0.55;   // forgiving hitbox
   if (G.beh && G.phase === 'play') { const f = (py - upY) / Math.max(1, loY - upY), b = G.beh; f < 0.3 ? b.hi += dt : f > 0.7 ? b.lo += dt : b.mid += dt; b.idleMax = Math.max(b.idleMax, G.runTime - (G.lastFlapR || 0)); }   // 操作画像：贴上沿/贴下沿/居中的时间、最长不点屏
   if (py - HB < upY || py + HB > loY) {
-    const top = py - HB < upY;
+    const top = py - HB < upY, from = py + RID.dy;
     G.pL = top ? ln.up - (R + 10) / ppl() : ln.lo + (R + 10) / ppl();
-    G.vy = (top ? 160 : -C.flap * 0.9) * PHYS;
+    RID.dy = clamp(from - yOf(G.pL), -40, 40); G.vy = (top ? 160 : -C.flap * 0.9) * PHYS;
     if (G.shield && G.inv <= 0) { G.shield--; G.inv = 0.8; G.jellyV = (G.jellyV || 0) - 8; burst(PX, yOf(G.pL), '#bfe9ff', 26, 260); say(Story.quip('shield', {}), '', 'good'); sfx('shield'); }
     else hurt(top ? '撞上布林带上轨' : '跌穿布林带下轨', 'lane');
   }
@@ -2490,6 +2490,24 @@ function midStrip(im, i, bottom, h) {   // one long painting per chapter: its le
 // ── Codex V6: the confirmed V5 frames split into depth layers (art/v6-to-game.py → assets/v6/). Every layer shares the
 // frame's 5320×760 coordinates; drawn together at chapter midpoint they are the V5 image pixel for pixel.
 const V6 = window.__V6 = { meta: window.V6_META || null, im: {}, st: {}, ready: {} };
+// 图片解压：全部素材解开约 1 GB，浏览器自己的解压缓存装不下，会在画到某张图的那一帧里临时重新解压（手机上一次 30–90 毫秒，看得见地卡一下）。
+// 现在下载回来留着压缩数据（一共 25 MB），要用之前在后台线程解成位图，用过的按先后放掉，总量有上限，不会像以前全部钉住那样撑爆页面。
+const BM = window.__BM = { on: typeof createImageBitmap === 'function' && !Q.has('nobm'), all: new Set(), bytes: 0, sent: 0, blank: document.createElement('canvas'), late: 0, made: 0 };
+function bmWant(im) {   // decode off the main thread; resolves when it can be drawn at no cost
+  if (!im || im.T) return Promise.resolve(); if (!BM.on || !im._b || im._bad) return im.decode ? im.decode().catch(() => {}) : Promise.resolve();
+  im._use = performance.now(); if (im._bm) return Promise.resolve(); if (im._bp) return im._bp;
+  return im._bp = createImageBitmap(im._b).then(b => { im._bm = b; im._bp = null; im._use = performance.now(); BM.all.add(im); BM.bytes += b.width * b.height * 4; BM.made++; bmTrim(); }, () => { im._bp = null; im._bad = true; });
+}
+function bmTrim() {   // over the limit: let go of what was drawn longest ago, never anything on screen or just decoded for what comes next
+  const max = (MOBILE ? 130 : SHORT ? 180 : 260) * 1e6; if (BM.bytes <= max) return; const now = performance.now();
+  for (const im of [...BM.all].sort((a, b) => a._use - b._use)) { if (BM.bytes <= max) break; if (now - im._use < (im._drawn ? 250 : 1500)) continue; BM.all.delete(im); im._drawn = im._gpu = false; BM.bytes -= im._bm.width * im._bm.height * 4; im._bm.close(); im._bm = null; }
+}
+function bmOf(im) {   // what to hand to drawImage: the ready bitmap, else the image itself (correct, only slower)
+  if (V6.raw) return im;   // the warm-up is only collecting which images it will need
+  if (!BM.on || !im || !im._b) return im; if (im._bm) { im._use = performance.now(); if (!V6.probe) { im._drawn = im._gpu = true; return im._bm; }
+    if (!im._gpu) { const mb = im._bm.width * im._bm.height * 4e-6; if (BM.sent > 0 && BM.sent + mb > 10) return BM.blank; BM.sent += mb; im._gpu = true; } return im._bm; }   // the invisible warm-up hands the GPU at most ~10 MB of new pictures a frame, not a whole chapter at once
+  if (!im._bad) { if (V6.probe) { bmWant(im); return BM.blank; } { BM.late++; if (BM.log) BM.log(im); } bmWant(im); } return im;
+}
 (() => {
   const load = (k, u) => { const im = new Image(); im.onload = () => { V6.im[k] = im; }; im.src = u; };
   // web build: no scene art is inlined; it streams from V6_BASE one chapter at a time, in play order,
@@ -2500,7 +2518,8 @@ const V6 = window.__V6 = { meta: window.V6_META || null, im: {}, st: {}, ready: 
   const tl = (c, n) => c.tiles && c.tiles[n] ? c.tiles[n][2].map((_, j) => `${n}.t${j}`) : [n];   // V13: wide layers come as 1024 px columns
   const scene = (ch, c) => [...c.layers.flatMap(n => tl(c, n)), ...tl(c, 'sky'), ...(c.strips || []).flatMap(b => tl(c, `strip-${b.L}`)), ...(c.patch ? ['patch'] : []), ...(c.obs ? ['fud-block', 'fud-chunk', 'spike-head', 'spike-shaft'].map(n => `obs-${n}`) : []), ...c.anims.flatMap(a => [...(a.os ? [`s-${a.id}`] : []), ...(a.f0 ? [`f-${a.id}`] : []), ...(a.l ? [`l-${a.id}`] : [])])].map(n => `${ch}/${n}`);
   const sheets = (ch, c) => c.anims.flatMap(a => [...Array(a.nc || 1).keys()].map(j => `${ch}/a-${a.id}-${j}`));
-  const get = (k, n = 0) => new Promise(r => { if (!n) setTimeout(r, 15000); const im = new Image(); im.onload = () => { V6.im[k] = im; r(); }; im.onerror = () => n < 3 ? setTimeout(() => get(k, n + 1).then(r), 600 * (n + 1)) : r(); im.src = B + k + '.webp'; });   // a dropped connection retries, so no layer is silently missing; a request that hangs for 15 s stops blocking the queue (it still lands when it lands)
+  const get = (k, n = 0) => new Promise(r => { if (!n) setTimeout(r, 15000); const im = new Image(), u = B + k + '.webp', again = () => n < 3 ? setTimeout(() => get(k, n + 1).then(r), 600 * (n + 1)) : r(); im.onload = () => { V6.im[k] = im; r(); }; im.onerror = again;
+    if (!BM.on) { im.src = u; return; } fetch(u).then(q => { if (!q.ok) throw 0; return q.blob(); }).then(b => { im._b = b; im.src = URL.createObjectURL(b); }).catch(again); });   // a dropped connection retries, so no layer is silently missing; a request that hangs for 15 s stops blocking the queue (it still lands when it lands)
   const fetchCh = (ks) => Promise.all(ks.filter(k => !inl[k]).map(k => get(k)));
   V6.get = (k) => inl[k] ? load(k, inl[k]) : get(k);   // a released one-shot sheet comes back when a new run needs it
   const mkTiles = () => { for (const [ch, c] of Object.entries(V6.meta.chapters)) for (const [n, [width, height, spans]] of Object.entries(c.tiles || {})) V6.im[`${ch}/${n}`] = { T: true, width, height, tiles: spans.map(([x, w], j) => ({ x, w, k: `${ch}/${n}.t${j}` })) }; };
@@ -2541,7 +2560,7 @@ function v6Frame(i) {   // where the 5320×760 source frame sits on screen for e
   return { s, w, h, top: bottom - h, bottom, x, route, p };
 }
 function drawFinish() {   // V20: the finish scene past today — gate, the monsters' party, the vault; fireworks over it, a cheering group at the gate
-  const sc = V6.im['FIN/scene'], x0 = xOf(0); if (!sc || x0 > VW + 40) return;
+  const sc = V6.im['FIN/scene'], x0 = xOf(0); if (sc && G.s < 60) bmWant(sc); if (!sc || x0 > VW + 40) return;
   const i = CHAPTERS.length - 1, F = v6Frame(i), s = F.s, sx = Math.round(x0 - 440 * s);   // the gate (x 180–700 of 2400) stands on the today line
   if (sx > VW || sx + sc.width * s < 0) return;
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -2551,7 +2570,7 @@ function drawFinish() {   // V20: the finish scene past today — gate, the mons
     const fx = sx + (700 + hash(n * 3.1 + j) * 1500) * s, fy = F.top + (60 + hash(n * 7.7 + j * 2) * 220) * s, d = (150 + 60 * hash(n + j * 5)) * s;
     ctx.drawImage(fw, f * 128, 0, 128, 128, fx - d / 2, fy - d / 2, d, d);
   }
-  ctx.drawImage(sc, sx, F.top, sc.width * s, sc.height * s);
+  ctx.drawImage(bmOf(sc), sx, F.top, sc.width * s, sc.height * s);
   const ch = V6.im['FIN/cheer'];
   if (ch) { const d = 210 * s, f = G.phase === 'won' ? 6 + (Math.floor(G.t * 6) & 1) : Math.floor(G.t * 12) % 6, gy = F.top + 640 * s;   // cells 1–6 wave, 7–8 throw confetti once you are in
     ctx.drawImage(ch, f * 128, 0, 128, 128, x0 - 300 * s - d / 2, gy - d * (232 / 256), d, d); }
@@ -2571,10 +2590,10 @@ function v6Tick(ch, C) {   // runtime-v8 SegmentPlayer: actions start by story s
 }
 function v6Sheet(ch, a, F, f, one) {
   const fpc = a.fpc || a.n, cj = Math.floor(f / fpc); let im = one || v6Img(`${ch}/a-${a.id}-${cj}`); f = f % fpc;   // sheets come in ~6 MB chunks of fpc frames
-  if (!one && a.nc > 1) { const nk = `${ch}/a-${a.id}-${(cj + 1) % a.nc}`, nx = V6.im[nk]; V6.warm = V6.warm || {}; if (nx && V6.warm[nk] !== nx && nx.decode) { V6.warm[nk] = nx; nx.decode().catch(() => {}); } }   // next chunk decodes in the background while this one plays
+  if (!one && a.nc > 1) { const nk = `${ch}/a-${a.id}-${(cj + 1) % a.nc}`, nx = V6.im[nk]; if (nx && !V6.probe) bmWant(nx); }   // next chunk decodes in the background while this one plays
   if (!im) { im = V6.im[`${ch}/f-${a.id}`]; f = 0; if (!im) return; } if (one) f = 0;   // sheet still streaming: hold frame 0
-  const sx = F.x(a.z === 'R' || a.z === 'N' ? 'M' : a.z) + a.x * F.s; if (sx > VW || sx + a.fw * F.s < 0) return;
-  const c = im === V6.im[`${ch}/f-${a.id}`] || one ? 1 : a.cols || a.n; ctx.drawImage(im, (f % c) * a.fw, Math.floor(f / c) * a.fh, a.fw, a.fh, sx, F.top + a.y * F.s, a.fw * F.s, a.fh * F.s);
+  const sx = F.x(a.z === 'R' || a.z === 'N' ? 'M' : a.z) + a.x * F.s; if (sx > VW || sx + a.fw * F.s < 0) { if (sx > VW && sx < VW + 500 && !V6.probe) bmWant(im); return; }   // about to scroll in: decode it now
+  const c = im === V6.im[`${ch}/f-${a.id}`] || one ? 1 : a.cols || a.n; ctx.drawImage(bmOf(im), (f % c) * a.fw, Math.floor(f / c) * a.fh, a.fw, a.fh, sx, F.top + a.y * F.s, a.fw * F.s, a.fh * F.s);
 }
 function v6Actors(ch, F, z) {   // per actor: the latest started action shows (a loop only inside its segments); a finished one-shot holds its last frame
   const C = V6.meta.chapters[ch], S = V6.st[ch], by = {};
@@ -2587,13 +2606,13 @@ function v6Actors(ch, F, z) {   // per actor: the latest started action shows (a
       if (a.loop && !a.segs.includes(S.seg)) continue;
       best = t0; pick = a; const e = G.t - t0; f = a.loop ? Math.floor(e * a.fps) % a.n : Math.min(a.n - 1, Math.floor(e * a.fps)); }
     if (!pick) { const st = list.find(a => a.os), im = st && V6.im[`${ch}/s-${st.id}`];   // outside its segments: the locked-source still, else frame 0
-      if (im) { const sx = F.x('M') + st.os[0] * F.s; if (sx < VW && sx + st.os[2] * F.s > 0) ctx.drawImage(im, sx, F.top + st.os[1] * F.s, st.os[2] * F.s, st.os[3] * F.s); continue; }
+      if (im) { const sx = F.x('M') + st.os[0] * F.s; if (sx < VW && sx + st.os[2] * F.s > 0) ctx.drawImage(bmOf(im), sx, F.top + st.os[1] * F.s, st.os[2] * F.s, st.os[3] * F.s); continue; }
       const a0 = list.find(a => a.base); if (a0) v6Sheet(ch, a0, F, 0); continue; }
     const lk = `${ch}/l-${pick.id}`;
     if (!pick.loop && pick.l && V6.im[lk] && G.t - best >= pick.n / pick.fps) {   // finished one-shot: hold its last frame from the small still and let its sheet chunks go
       v6Sheet(ch, pick, F, 0, V6.im[lk]);
-      for (let j = 0; j < (pick.nc || 1); j++) { const sk = `${ch}/a-${pick.id}-${j}`; if (V6.im[sk]) { delete V6.im[sk]; (V6.gone = V6.gone || {})[sk] = 1; } } }
-    else v6Sheet(ch, pick, F, f);
+      if (!BM.on) for (let j = 0; j < (pick.nc || 1); j++) { const sk = `${ch}/a-${pick.id}-${j}`; if (V6.im[sk]) { delete V6.im[sk]; (V6.gone = V6.gone || {})[sk] = 1; } } }
+    else { v6Sheet(ch, pick, F, f); if (!pick.loop && pick.l && !V6.probe && G.t - best > pick.n / pick.fps - 0.6) bmWant(V6.im[lk]); }   // its closing still is decoded just before it is needed
     if (pick.plate && G.t - best < pick.n / pick.fps) {   // name and date while the action plays
       const px = F.x('M') + pick.plate[1] * F.s, py = F.top + pick.plate[2] * F.s; ctx.save(); ctx.font = `${Math.round(12 * Math.max(1, F.s * 1.6))}px sans-serif`; ctx.textBaseline = 'bottom';
       const tw = ctx.measureText(pick.plate[0]).width + 16, th = Math.round(12 * Math.max(1, F.s * 1.6)) + 11; ctx.fillStyle = 'rgba(6,13,23,.88)'; ctx.fillRect(px - tw / 2, py - th, tw, th); ctx.fillStyle = '#eef5ff'; ctx.fillText(pick.plate[0], px - tw / 2 + 8, py - 6); ctx.restore(); }
@@ -2608,10 +2627,10 @@ const v6Img = (k) => V6.im[k];
 // Two chapters' whole 5–8k px layers at once (~140MB decoded) overflowed the browser's image decode cache, so every chapter change kept
 // re-decoding them mid-frame (30–85 ms hitches, measured; pinning them as ImageBitmaps crashed the tab). V13: wide layers are 1024 px
 // columns; v6Draw draws only the columns on screen and decodes the next ones off the main thread before they scroll in.
-function v6Dec(img, now) { if (img.decode && (!img._dec || now - img._dec > 1500)) { img._dec = now; img.decode().catch(() => {}); } }
+function v6Dec(img, now) { if (!img._dec || now - img._dec > 500) { img._dec = now; bmWant(img); } }
 function v6Draw(im, a, b, c, d, e, f, g, h) {
   if (!im) return;
-  if (!im.T) { if (e === undefined) ctx.drawImage(im, a, b, c, d); else ctx.drawImage(im, a, b, c, d, e, f, g, h); return; }
+  if (!im.T) { const q = bmOf(im); if (e === undefined) ctx.drawImage(q, a, b, c, d); else ctx.drawImage(q, a, b, c, d, e, f, g, h); return; }
   let sx = a, sy = b, sw = c, sh = d, dx = e, dy = f, dw = g, dh = h;
   if (e === undefined) { sx = 0; sy = 0; sw = im.width; sh = im.height; dx = a; dy = b; dw = c; dh = d; }
   const k = dw / sw, now = performance.now(), ahead = VW + Math.max(700, TILE_W * k * 1.3);
@@ -2621,21 +2640,21 @@ function v6Draw(im, a, b, c, d, e, f, g, h) {
     const x0 = dx + (a0 - sx) * k, x1 = dx + (a1 - sx) * k;
     if (x1 < -2 || x0 > VW + 2) { if (x0 > VW && x0 < ahead) v6Dec(img, now); continue; }   // just off the right edge: decode it now, so it is ready when it scrolls in
     const X0 = Math.round(x0 * DPR) / DPR, X1 = Math.round(x1 * DPR) / DPR; if (X1 <= X0) continue;   // columns meet on a device pixel: no seam
-    ctx.drawImage(img, a0 - t.x, sy, a1 - a0, sh, X0, dy, X1 - X0, dh);
+    ctx.drawImage(bmOf(img), a0 - t.x, sy, a1 - a0, sh, X0, dy, X1 - X0, dh);
   }
 }
 const TILE_W = 1024;
 function v6Upload() {   // every frame: draw one or two decoded next-chapter images at 1/255 opacity (invisible) at their real size, so the GPU upload is spread thin
   const p = V6.pst && Object.values(V6.pst).find(q => q.st === 2); if (!p) return;
-  ctx.save(); ctx.globalAlpha = 1 / 255;
-  for (let n = 0; n < 2 && p.q.length; n++) { const a = p.q.shift().slice(); if (a.length === 9) { a[5] = 0; a[6] = 0; } else { a[1] = 0; a[2] = 0; } try { ctx.drawImage(...a); } catch (e) {} }
-  ctx.restore(); if (!p.q.length) { p.st = 3; p.t = G.t; }
+  ctx.save(); ctx.globalAlpha = 1 / 255; V6.probe = true;
+  for (let n = 0; n < 2 && p.q.length; n++) { const a = p.q.shift().slice(); a[0] = bmOf(a[0]); if (a.length === 9) { a[5] = 0; a[6] = 0; } else { a[1] = 0; a[2] = 0; } try { ctx.drawImage(...a); } catch (e) {} }
+  V6.probe = false; ctx.restore(); if (!p.q.length) { p.st = 3; p.t = G.t; }
 }
 function v6Ghost(i, ch) {   // the next chapter's opening view at 1/255 opacity (invisible): layers plus every actor's first frame, still and stand-in where they will stand
   drawV6Back(i, 1 / 255); drawV6Front(i, 1 / 255);
   const C = V6.meta.chapters[ch], F = v6Frame(i); ctx.save(); ctx.globalAlpha = 1 / 255;
   for (const a of C.anims) { v6Sheet(ch, a, F, 0); const f0 = V6.im[`${ch}/f-${a.id}`]; if (f0) v6Sheet(ch, a, F, 0, f0);
-    const st = a.os && V6.im[`${ch}/s-${a.id}`]; if (st) { const sx = F.x('M') + a.os[0] * F.s; if (sx < VW && sx + a.os[2] * F.s > 0) ctx.drawImage(st, sx, F.top + a.os[1] * F.s, a.os[2] * F.s, a.os[3] * F.s); } }
+    const st = a.os && V6.im[`${ch}/s-${a.id}`]; if (st) { const sx = F.x('M') + a.os[0] * F.s; if (sx < VW && sx + a.os[2] * F.s > 0) ctx.drawImage(bmOf(st), sx, F.top + a.os[1] * F.s, a.os[2] * F.s, a.os[3] * F.s); } }
   ctx.restore();
 }
 function v6Hot() {   // the last ~1.5 s before a dissolve: draw the next chapter's opening view invisibly every frame, so the browser keeps all of it decoded and on the GPU (01 → 02 still dropped a frame when it was only warmed once a second)
@@ -2652,18 +2671,20 @@ function v6Probe(i) {   // before a chapter change: decode what the next chapter
   try {
     if (p.st === 0 || p.st === 3) {   // collect, don't draw: then decode them all in the background
       const got = [], seen = new Set(), od = ctx.drawImage; ctx.drawImage = (...a) => { if (!seen.has(a[0])) { seen.add(a[0]); got.push(a); } };
-      try { run(); } finally { ctx.drawImage = od; }
-      p.st = 1; Promise.all(got.map(a => a[0].decode ? a[0].decode().catch(() => {}) : 0)).then(() => { p.q = got; p.st = 2; });   // then v6Upload puts them on the GPU one or two a frame
+      V6.raw = true; try { run(); } finally { V6.raw = false; ctx.drawImage = od; }
+      p.st = 1; Promise.all(got.map(a => bmWant(a[0]))).then(() => { p.q = got; p.st = 2; });   // then v6Upload puts them on the GPU one or two a frame
     }
   } catch (e) { p.st = 3; p.t = G.t; } finally { V6.probe = false; ctx.restore(); }   // a warm-up must never break the frame it runs in
 }
-function v6Warm(i) {   // decode the next chapter's layers and every action's first chunk off the main thread, before they are first drawn
-  const ch = ERA_ART[i] && ERA_ART[i].f, c = ch && V6.meta && V6.meta.chapters[ch]; if (!c) return; V6.warm = V6.warm || {};
-  for (const k of c.anims.map(a => `${ch}/a-${a.id}-0`)) { const im = V6.im[k]; if (im && V6.warm[k] !== im && im.decode) { V6.warm[k] = im; im.decode().catch(() => {}); } }
+function v6Warm(i) {   // this chapter's actions that are on screen or about to be: their first sheet is decoded before they start (the next chapter's opening view is v6Probe's job)
+  const ch = v6Ch(i), c = ch && V6.meta.chapters[ch]; if (!c) return; const F = v6Frame(i), S = V6.st[ch];
+  for (const a of c.anims) { const sx = F.x(a.z === 'R' || a.z === 'N' ? 'M' : a.z) + a.x * F.s; if (sx > VW + 700 || sx + a.fw * F.s < -20) continue;
+    if (G.phase === 'play' && !a.loop && S && S.start[a.id] != null && G.t - S.start[a.id] > 1) continue;   // already playing: its next sheets follow by themselves
+    const im = V6.im[`${ch}/a-${a.id}-0`]; if (im) bmWant(im); if (a.os) bmWant(V6.im[`${ch}/s-${a.id}`]); }
 }
 function drawV6Back(i, w) {
   const ch = v6Ch(i), C = V6.meta.chapters[ch], F = v6Frame(i), I = (L) => v6Img(`${ch}/${L}`);
-  { const ci = chapterIndex(G.s); if (V6.wi !== ci || (G.t | 0) !== V6.wt) { V6.wi = ci; V6.wt = G.t | 0; v6Warm(ci); v6Warm(ci + 1); if (!V6.probe && CHAPTERS[ci + 1]) v6Probe(ci + 1); } if (!V6.probe) v6Upload(); }   // the next chapter is warmed for the whole of this one: decoding takes a few seconds and 01 is only ~10 s long
+  { const ci = chapterIndex(G.s); const sec = performance.now() / 1000 | 0; if (V6.wi !== ci || sec !== V6.wt) { V6.wi = ci; V6.wt = sec; bmTrim(); v6Warm(ci); if (!V6.probe && CHAPTERS[ci + 1]) v6Probe(ci + 1); } if (!V6.probe) v6Upload(); }   // the next chapter is warmed for the whole of this one: decoding takes a few seconds and 01 is only ~10 s long
   if (!V6.probe) v6Tick(ch, C); const mono = v6Mono(ch, C);
   ctx.save(); ctx.globalAlpha = w; if (mono > 0) ctx.filter = `grayscale(${mono})`;
   const sky = I('sky'), lx = (L) => F.x(L === 'R' || L === 'N' ? 'M' : L);
@@ -2777,7 +2798,7 @@ function drawGoxBack(w) {   // 03's code-drawn stand-in, used only while assets/
   ctx.restore();
 }
 function drawEraBack() {
-  v6Hot();
+  BM.sent = 0; v6Hot();
   for (let i = 0; i < ERA_ART.length; i++) { const w = eraW(i); if (w < 0.01) continue; if (i === 2 && PXF) { if (!PXFULL) { ctx.save(); ctx.globalAlpha = w; ctx.drawImage(PXF.c, PXF.fx0 * PS, PXF.fy0 * PS, PXF.W * PS, PXF.H * PS); ctx.restore(); } } else if (i === 2 && paperOn()) { PAPERW.back(w); riderPocket(0.32 * w); } else if (v6Ch(i)) v6Wipe(i, w, drawV6Back); else if (eraArt(i)) drawArtBack(i, w); else if (i === 2) drawGoxBack(w); }
 }
 function drawGoxCandle(k, x, top, h, bw, d, up) {   // agreed base: the standard red/green chart is a UI layer behind the scene, flat and a little muted
@@ -3189,10 +3210,26 @@ function drawTapCue() {
   ctx.font = '26px sans-serif'; ctx.fillText('👆', x + 30, y + 26 + bob);
   ctx.restore();
 }
+// 主角只在显示上做平滑，不碰手感和碰撞：身体角度追着速度走（原来每点一下一帧内猛转最多 24°）；喷气动作从点的那一下开始播；
+// 换动作图时头的高度差、撞边线被推回来的那一下，都在约 0.1 秒里滑过去，不再一帧跳到位
+const HEAD_Y = { rise: [25, 24, 23, 22, 21, 21, 21, 21, 22, 23, 24, 25], fall: [25, 26, 27, 28, 29, 29, 29, 29, 28, 27, 26, 25], 'jet-compress': [25, 26, 28, 30, 32, 33, 33, 32, 30, 28, 26, 25], hit: Array(12).fill(25) };   // top of the head in each cell, measured on the sheets
+const RID = { rot: 0, dy: 0, head: 0, act: 'fall', f: 0, t: -1 };
+function riderAnim() {   // safe to call several times a frame: it only moves on when the game clock does
+  const n = (V6.meta && V6.meta.G01 && V6.meta.G01.n) || 12, fps = (V6.meta && V6.meta.G01 && V6.meta.G01.fps) || 12, dt = G.t - RID.t, want = clamp(-G.vy / 2400, -0.2, 0.2) + (G.jellyV || 0) * 0.004;
+  if (dt === 0) return RID; RID.t = G.t; if (dt < 0 || dt > 0.25) { RID.rot = want; RID.dy = RID.head = 0; }   // a new run or a jump in time: no smoothing across it
+  const d = clamp(dt, 0, 0.05); RID.rot = lerp(RID.rot, want, 1 - Math.exp(-d * 18)); RID.dy *= Math.exp(-d * 20); RID.head *= Math.exp(-d * 16);
+  const hitT = G.t - (G.hitT ?? -9), flapT = G.t - (G.lastFlapT ?? -9), act = hitT >= 0 && hitT < n / fps ? 'hit' : G.puff > 0 && G.phase === 'play' ? 'jet-compress' : G.vy < 0 ? 'rise' : 'fall';
+  const f = act === 'hit' ? Math.min(n - 1, Math.floor(hitT * fps)) : act === 'jet-compress' && flapT >= 0 ? Math.floor(flapT * fps) % n : Math.floor(G.t * fps) % n;
+  if (act !== RID.act || (act === 'jet-compress' && f < RID.f)) RID.head += (HEAD_Y[RID.act][RID.f] || 25) - (HEAD_Y[act][f] || 25);   // carry the head's height over the switch
+  RID.act = act; RID.f = f; return RID;
+}
+function riderSheet(im) {   // the sheet and its white rim as canvases: always decoded, made ahead of the first tap
+  if (im._wh) return; const mk = (w) => { const o = document.createElement('canvas'); o.width = im.width; o.height = im.height; const g = o.getContext('2d'); g.drawImage(im, 0, 0); if (w) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); } return o; }; im._cv = mk(); im._wh = mk(true);
+}
 function drawPlayer() {
+  if (G.phase !== 'play' || G.ready > 0) { const q = ['rise', 'fall', 'jet-compress', 'hit'].map(a => V6.im['G01/' + a]).find(im => im && !im._wh); if (q) riderSheet(q); }   // one a frame while nothing moves yet
   if (G.phase === 'over' && (G.overT || 0) > 1.2) return;
-  const y = yOf(G.pL), x = PX;
-  if (G.inv > 0 && G.hitT >= 0 && G.phase === 'play' && Math.floor(G.t * 12) % 2 === 0) return;
+  const x = PX, y = yOf(G.pL) + riderAnim().dy;
   if (LIGHT && G.phase === 'play') {
     // contact shadow on the lower course rope: smaller and fainter the higher you fly
     const yl = yOf(lane(G.s).lo), dist = Math.max(0, yl - y), a = clamp(0.28 - dist / 900, 0.06, 0.28), sw = clamp(30 - dist / 18, 10, 30);
@@ -3202,19 +3239,21 @@ function drawPlayer() {
     for (let i = 0; i < 3; i++) { const o = ((G.t * 220 + i * 37) % 60); ctx.beginPath(); ctx.moveTo(x - 26 - o, y - 12 + i * 11); ctx.lineTo(x - 40 - o, y - 12 + i * 11); ctx.stroke(); }
   }
   // "duang duang": a damped spring kicked by every puff and every bump
-  const j = clamp(G.jelly || 0, -0.35, 0.35), sx = 1 - j * 0.75, sy = 1 + j;
-  ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); if (G.phase === 'over') ctx.rotate(G.spin || 0); ctx.rotate(clamp(-G.vy / 2400, -0.2, 0.2) + (G.jellyV || 0) * 0.004);   // drawn facing left, mirrored to face the future
+  const j = clamp(G.jelly || 0, -0.35, 0.35), RA = riderAnim(), sx = 1 - j * 0.75, sy = 1 + j;
+  // just hit: the rider pulses but never disappears (blinking fully off looked like dropped frames). Drawn whole on its own canvas first, so the white rim does not shine through the body
+  const fade = G.inv > 0 && G.hitT >= 0 && G.phase === 'play' ? 0.75 + 0.25 * Math.cos((G.t - G.hitT) * 22) : 1, main = ctx; let gx = 0, gy = 0;
+  if (fade < 0.99) { const m = ctx.getTransform(), w = Math.ceil(200 * m.a); if (!RID.cv) RID.cv = document.createElement('canvas'); if (RID.cv.width !== w) RID.cv.width = RID.cv.height = w;
+    gx = Math.round(m.a * (x - 100) + m.e); gy = Math.round(m.d * (y - 100) + m.f); ctx = RID.cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, w); ctx.setTransform(m.a, 0, 0, m.d, m.e - gx, m.f - gy); }
+  ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1); if (G.phase === 'over') ctx.rotate(G.spin || 0); ctx.rotate(RA.rot);   // drawn facing left, mirrored to face the future
   const firing = G.puff > 0 && G.phase === 'play';
   const G1 = V6.meta && V6.meta.G01, g1 = G1 && !G.avatarCustom && V6.im['G01/rise'];
   if (g1) {   // G01 (Codex): the default rider, body 1P tall; hit → its one-shot, puff → jet-compress, else rise / fall by vertical speed
-    const hitT = G.t - (G.hitT ?? -9), act = hitT >= 0 && hitT < G1.n / G1.fps ? 'hit' : firing ? 'jet-compress' : G.vy < 0 ? 'rise' : 'fall';
-    const im = V6.im['G01/' + act] || V6.im['G01/rise'], f = act === 'hit' ? Math.min(G1.n - 1, Math.floor(hitT * G1.fps)) : Math.floor(G.t * G1.fps) % G1.n;
+    const act = RA.act, f = RA.f, im = V6.im['G01/' + act] || V6.im['G01/rise'];
     const [bx, by, bw, bh] = G1.body, k = (MOBILE ? 54 : 52) / bh, foot = (MOBILE ? 54 : 52) / 2;
     ctx.translate(0, foot); ctx.scale(sx, sy); ctx.translate(0, -foot); ctx.scale(-1, 1);   // the sheet already faces the way we fly
-    if (!im._wh) { const o = document.createElement('canvas'); o.width = im.width; o.height = im.height; const g = o.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height); im._wh = o; }
-    const dx = -(bx + bw / 2) * k, dy = -(by + bh / 2) * k, dw = G1.fw * k, dh = G1.fh * k;
+    riderSheet(im); const dx = -(bx + bw / 2) * k, dy = -(by + bh / 2) * k + RA.head * k, dw = G1.fw * k, dh = G1.fh * k;
     for (const [ox, oy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) ctx.drawImage(im._wh, f * G1.fw, 0, G1.fw, G1.fh, dx + ox, dy + oy, dw, dh);   // white rim keeps the rider readable over red debris
-    ctx.drawImage(im, f * G1.fw, 0, G1.fw, G1.fh, dx, dy, dw, dh);
+    ctx.drawImage(im._cv, f * G1.fw, 0, G1.fw, G1.fh, dx, dy, dw, dh);
   } else if (G.avatar) {
     // full-body sprite, trimmed to its pixels, squashed from its feet so it wobbles like jelly
     const a = G.avatar, h = MOBILE ? 54 : 52, w = h * a.width / a.height, foot = h / 2;
@@ -3247,6 +3286,7 @@ function drawPlayer() {
     ctx.fillStyle = '#4fd18b'; ctx.fillRect(-14, 13, 28, 5);                                    // scarf
   }
   ctx.restore();
+  if (ctx !== main) { ctx = main; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha *= fade; ctx.drawImage(RID.cv, gx, gy); ctx.restore(); }
   if (G.magnet > 0) { ctx.strokeStyle = `rgba(232,71,91,${0.25 + 0.2 * Math.sin(G.t * 10)})`; ctx.lineWidth = 2; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(x, y, 40, G.t * 2, G.t * 2 + 6.283); ctx.stroke(); ctx.setLineDash([]); }
   if (G.shield) { ctx.strokeStyle = 'rgba(160,220,255,0.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, R + 13 + Math.sin(G.t * 6) * 2, 0, 7); ctx.stroke(); }
 }
