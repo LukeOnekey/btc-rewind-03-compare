@@ -1654,9 +1654,11 @@ window.Story = {
 'use strict';
 const STG = window.STG = { defs: {}, order: [], i: 0, on: false, S: null, cur: null, P: { x: 0, y: 0, vx: 0, vy: 0 }, wps: 8, tail: [], shards: [], slots: ['red', 'red', 'red'], taught: {}, stop: null, dlg: null, queue: [], ox: 0, halves: [] };
 // the chart is taking off just ahead: a super jump here goes higher and the world rushes by for a moment
-STG.climb = () => !!STG.S && E.yOf(E.lane(E.G.s).mid) - E.yOf(E.lane(E.kC(E.SC() - 5)).mid) > 120 * E.PHYS;
+STG.climb = () => !!STG.S && STG.S.rise > 0.2 || !!STG.S && E.yOf(E.lane(E.G.s).mid) - E.yOf(E.lane(E.kC(E.SC() - 5)).mid) > 120 * E.PHYS;
 // a stage can change how the rider flies: f = how hard a tap pushes, g = how fast he sinks (1 = usual)
 STG.feel = (n) => { const f = STG.S && STG.cur.def.feel && STG.cur.def.feel(STG.S); return f ? f[n] : 1; };
+STG.TUBE = 0.37;   // half the height of the chimney, as a share of the chart (the first version: about 340 px in all)
+const RISE_V = 600;   // how fast a sky-high run climbs, px/s on the 1280x760 screen: plain tapping makes about 335, so only super jump after super jump keeps up
 const FALL_H = 2.4;   // a crash is this many chart heights tall on screen, whatever its percentage: close enough to feel it
 const RATE = 8.2;   // course units a second (game.js: one unit = PXW px)
 let E = null;   // what game.js hands over: state, geometry, sound, drawing helpers
@@ -1698,16 +1700,27 @@ function next() {
 
 // ---------- the course map: how many course units each week takes ----------
 // every stage gets the seconds it asks for; a week that climbs or falls too steeply to fly gets more
+// the line a sky-high run climbs: the daily closes over a few days, never going back down. The map gives every day as much room as it gained, so on screen it is one steady steep wall
+const soft = (k) => { let m = 0, n = 0; for (let d = -9; d <= 9; d += 1.5) { const w = Math.exp(-d * d / 40); m += w * Math.log10(E.closeAt(Math.max(0, k + d / 7))); n += w; } return m / n; };
+function climbLine(k0, k1) {
+  const n = 200, a = Array.from({ length: n + 1 }, (_, i) => soft(lerp(k0, k1, i / n))), up = a.slice(), dn = a.slice();
+  for (let i = 1; i <= n; i++) up[i] = Math.max(up[i], up[i - 1]); for (let i = n - 1; i >= 0; i--) dn[i] = Math.min(dn[i], dn[i + 1]);
+  const C = a.map((_, i) => (up[i] + dn[i]) / 2), e0 = a[0] - C[0], e1 = a[n] - C[n]; return C.map((v, i) => v + e0 * Math.max(0, 1 - i / 30) + e1 * Math.max(0, 1 - (n - i) / 30));
+}
+const lineAt = (r, k) => { const u = clamp((r.k0 - k) / (r.k0 - r.k1), 0, 1) * (r.C.length - 1), i = Math.min(r.C.length - 2, Math.floor(u)); return lerp(r.C[i], r.C[i + 1], u - i); };
+STG.tubeAt = (k) => { for (const o of STG.order) { const r = o.rise; if (r && k <= r.k0 && k >= r.k1) return lineAt(r, k); } return soft(k); };
 function buildMap() {
+  for (const o of STG.order) o.rise = null;
   const R = E.MRES, n = Math.ceil(E.END_K * R), m = new Float64Array(n + 1), cell = new Array(n), groups = new Map(), lgp = (k) => Math.log10(E.closeAt(k)); let i = STG.order.length - 1, rise = 0, rk = -1;
   for (const o of STG.order) { o.fw = null; o.dg = null; const f = o.def.fall; o.win = (o.pace || []).map(p => ({ k0: E.kOf(p[0]), k1: E.kOf(p[1]), secs: p[2], cap: p[3] || 0 })); if (f) { const k0 = E.kOf(f[1]), k1 = E.kOf(f[2]); o.fall = { k0, k1, secs: (E.MOBILE ? 15 : 12.5) / RATE, top: E.closeAt(E.kOf(f[0])), drop: lgp(k0) - lgp(k1), fall: true }; o.win.push(o.fall); }
+    o.rise = null; if (o.up) { const k0 = E.kOf(o.up[0]), k1 = E.kOf(o.up[1]); const C = climbLine(k0, k1); o.rise = { k0, k1, H: o.up[2], look: o.up[3], secs: o.up[2] * 526 / RISE_V, C, drop: C[C.length - 1] - C[0], up: true, p0: E.closeAt(k0) }; o.win.push(o.rise); }   // a sky-high run: o.up = [from, to, chart heights it climbs on screen]
     o.rest = o.dur; o.restK = o.k0 - o.k1; for (const p of o.win) { o.rest -= p.secs; o.restK -= p.k0 - p.k1; } }
   for (let j = 0; j < n; j++) {
     const k = (j + 0.5) / R; while (i > 0 && k > STG.order[i].k0) i--; const o = STG.order[i];
     const rj = Math.floor(k * 10); if (rj !== rk) { rk = rj; const q = (rj + 0.5) / 10; rise = (E.lane(Math.max(0, q - 0.6)).mid - E.lane(q + 0.6).mid) / 1.2 * 526 / E.targetV(q) * (E.MOBILE ? 0.82 : 1); }   // px a week on the tuning screen, + = climbing
     const pc = o.win.find(p => k <= p.k0 && k > p.k1), g = pc || o;
-    if (!groups.has(g)) groups.set(g, { base: pc ? pc.secs * RATE / Math.max(0.05, pc.k0 - pc.k1) : o.rest * RATE / Math.max(0.5, o.restK), cap: pc ? pc.cap : o.surge || 0, top: 0, all: 0, hot: 0, cold: 0, f: pc && pc.fall ? pc : null }); const q = groups.get(g);
-    q.top = Math.max(q.top, rise); q.all += q.base; cell[j] = { rise, q, w: q.f ? Math.max(0, lgp(k + 0.5 / R) - lgp(Math.max(0, k - 0.5 / R))) : 0 };
+    if (!groups.has(g)) groups.set(g, { base: pc ? pc.secs * RATE / Math.max(0.05, pc.k0 - pc.k1) : o.rest * RATE / Math.max(0.5, o.restK), cap: pc ? pc.cap : o.surge || 0, top: 0, all: 0, hot: 0, cold: 0, f: pc && (pc.fall || pc.up) ? pc : null }); const q = groups.get(g);
+    q.top = Math.max(q.top, rise); q.all += q.base; cell[j] = { rise, q, w: !q.f ? 0 : q.f.fall ? Math.max(0, lgp(k + 0.5 / R) - lgp(Math.max(0, k - 0.5 / R))) : Math.max(0, lineAt(q.f, k - 0.5 / R) - lineAt(q.f, k + 0.5 / R)) };
   }
   // surge: the weeks that really took off go by as steeply as they did (about 8.5 px/s per point of surge; plain tapping climbs some 330), and the time they save goes to the quiet weeks around them
   const hot = (c) => c.q.cap && c.rise > 0.3 * c.q.top && c.rise / c.q.cap < c.q.base * 2.5;
@@ -1716,13 +1729,14 @@ function buildMap() {
   // a crash: every day takes as much room as it lost, so the line drops at one steady, steep angle
   cell.forEach((c, j) => { m[j + 1] = m[j] + (c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : hot(c) ? Math.max(0.25, c.rise / c.q.cap) : Math.max(c.q.rest, c.rise > 0 ? c.rise / 22 : -c.rise / 48)) / R; });
   E.setMap(m); for (const o of STG.order) { o.len = (E.cOf(o.k0) - E.cOf(o.k1)) / RATE; const d = o.def.dodge; o.dg = d && d.map(q => typeof q === 'string' ? (E.cOf(o.k0) - E.cOf(E.kOf(q))) / RATE : q);
-    if (o.fall) { const f = o.fw = o.fall, c = E.cOf(o.k0); f.c0 = E.cOf(f.k0); f.c1 = E.cOf(f.k1); o.dg = [(c - f.c0) / RATE - 0.3, (c - f.c1) / RATE + (E.MOBILE ? 0.95 : 0.4)]; } }
+    if (o.fall) { const f = o.fw = o.fall, c = E.cOf(o.k0); f.c0 = E.cOf(f.k0); f.c1 = E.cOf(f.k1); o.dg = [(c - f.c0) / RATE - 0.3, (c - f.c1) / RATE + (E.MOBILE ? 0.95 : 0.4)]; } if (o.rise) { o.rise.c0 = E.cOf(o.rise.k0); o.rise.c1 = E.cOf(o.rise.k1); } }
 }
 // ---------- a crash on the map itself ----------
 STG.chute = (k) => { for (const o of STG.order) { const f = o.fw; if (f && k < f.k0 + 4 && k > f.k1 - 4) { const c = E.cOf(k); return c < f.c0 + 16 && c > f.c1 - 20 ? f : null; } } return null; };
+STG.tube = (k) => { for (const o of STG.order || []) { const r = o.rise; if (!r || r.c0 == null || k > r.k0 + 14 || k < r.k1 - 8) continue; const c = E.cOf(k), w = c > r.c0 ? ss(1 - (c - r.c0) / 10) : c < r.c1 ? ss(1 - (r.c1 - c) / 5) : 1; if (w > 0) return w; } return 0; };
 STG.chuteW = (f, k) => { const c = E.cOf(k); return c > f.c0 ? ss(1 - (c - f.c0) / 8) : c < f.c1 ? ss(1 - (f.c1 - c) / 13) : 1; };   // 1 = the lane is the real daily price, 0 = the usual band
 STG.chuteA = () => chuteHalf() / E.PXW - 1.6;
-STG.zoomV = () => { const o = STG.cur, f = o && o.fw; if (!f || !STG.S) return 0; const c = E.SC(); return c < f.c0 + 8 && c > f.c1 - 1 ? f.drop / FALL_H : 0; };
+STG.zoomV = () => { const o = STG.cur, f = o && o.fw, c = E.SC(); if (!STG.S) return 0; for (const u of STG.order) { const r = u.rise; if (r && c < r.c0 + 7 && c > r.c1 + 1.5) return r.drop / r.H; } if (!f) return 0; return c < f.c0 + 8 && c > f.c1 - 1 ? f.drop / FALL_H : 0; };
 const ss = STG.ss = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 // 0 = the lane as it is, 1 = wide open. Opens ahead of the rider and closes ahead of him, so he always sees it coming
 STG.open = (k) => { for (const o of STG.order) if (o.dg && !o.fw && k <= o.k0 && k >= o.k1) { const q = (E.cOf(o.k0) - E.cOf(k)) / RATE; return ss((q - o.dg[0] + 1.3) / 1.3) * ss((o.dg[1] - q) / 1.3); } return 0; };
@@ -1748,7 +1762,7 @@ function makeS(o) {
     gate(b) { S.obs.push({ gate: true, c: 0.5, g: 0.3, w: 50, ...b }); },
     hit(why) { if (E.G.safe || E.G.inv > 0) return false; E.hurt(why, 'fud'); return true; },      // costs a heart (1.8 s of grace after). why: short Chinese noun phrase, it is printed on the result card as the cause
     // every pick-up is a heart. An empty place is filled; with none empty the row grows by one, up to 5. Each place keeps the look of the heart that filled it
-    heal(kind) { const G = E.G, L = STG.slots; kind = kind || 'red'; if (G.hearts < L.length) L[G.hearts++] = kind; else if (L.length < 5) { L.push(kind); G.hearts++; } else { const i = L.lastIndexOf('red'); L[i < 0 ? L.length - 1 : i] = kind; } G.heals = (G.heals || 0) + 1; G.heartPop = 0.6; E.sfx('shield'); E.burst(P.x, P.y, '#ff6b7d', 18, 200); },
+    heal(kind) { const G = E.G, L = STG.slots, full = G.hearts >= 5; kind = kind || 'red'; STG.say1(P.x, P.y, full ? _t('满了') : _t('+1 命'), '#ff9fb0'); if (G.hearts < L.length) L[G.hearts++] = kind; else if (L.length < 5) { L.push(kind); G.hearts++; } else { const i = L.lastIndexOf('red'); L[i < 0 ? L.length - 1 : i] = kind; } G.heals = (G.heals || 0) + 1; G.heartPop = 0.6; E.sfx('shield'); E.burst(P.x, P.y, '#ff6b7d', 18, 200); },
     heart(q, f, kind, get) { const r = 16 * clamp(S.U, 0.78, 1.15); S.obs.push({ q, f: typeof f === 'function' ? f : (t) => f + Math.sin(t * 2.6 + q) * 0.07, r, get: (b) => { S.heal(kind); E.burst(b.x, b.y, '#ffd0d6', 14, 220); if (get) get(b); }, draw: (c, x, y) => bigHeart(c, kind, x, y, r * 2.3, S.age + q) }); },
     danger,
     say(who, text, secs) { STG.queue.push({ who, npc: o.def.npc, id: o.npc && o.npc.who === who ? o.npc.id : '', text, t: 0, life: secs || hold(text) }); },
@@ -1787,8 +1801,13 @@ STG.tick = (dt) => {
   G.safe = S.q < 1 || !!o.noHurt || auto || STG.grace > 0;
   for (const it of G.items) if (it.type === 'gate' && !it.done && !it.cap && E.xOf(it.k) - E.PX < RATE * E.PXW * 2.2) { it.cap = true; STG.halving(it.h.n); }
   S.fall = o.fw && dodge ? ss((S.fallT = (S.fallT || 0) + dt) / 0.35) * ss((o.dg[1] - S.q) / 0.35) : 0;   // 0–1: the chart is dropping away and the rider drops with it
-  STG.rush = Math.max(0, (STG.rush || 0) - dt); let sp = 1 + 0.35 * Math.min(1, STG.rush * 3);
-  if (S.fall > 0) { const c = E.cOf(E.kAtX(fallX(S))), y = (q) => E.yOf(E.lane(E.kC(q)).mid), g = (y(c - 0.4) - y(c + 0.1)) / 0.5, u = clamp((o.fw.c0 - c) / (o.fw.c0 - o.fw.c1), 0, 1); sp = lerp(1, g > 8 ? clamp(lerp(310, 460, u) * S.U / g / RATE, 0.1, 1) : 1, S.fall); }   // the drop sets the pace: down at 320 px/s, then faster and faster
+  STG.rush = Math.max(0, (STG.rush || 0) - dt); let sp = 1 + (S.rise > 0 ? 0.12 : 0.35) * Math.min(1, STG.rush * 3); STG.thrust = Math.max(0, (STG.thrust || 0) - dt);
+  { const r = o.rise, c = E.SC(); if (r && !S.launched && c <= r.c0 + RATE * 0.3) { S.launched = true; STG.grace = Math.max(STG.grace, 0.9); if (o.def.stop !== 'super' || STG.taught.super) { G.flapReq = G.superReq = true; STG.thrust = 0.7; } }   // lift-off: the first super jump of every run is on the house
+    const on = r && c <= r.c0 && c > r.c1; if (on && S.riseT == null) { S.riseT = 0; E.sfx('gate'); if (STG.dlg && !r.look) STG.dlg.life = Math.min(STG.dlg.life, STG.dlg.t + 0.9); }
+    if (on && r.look && !S.looked && c < lerp(r.c0, r.c1, 0.3)) { S.looked = true; STG.dlg = null; STG.stop = { need: 'look', t: 0, n: 0, all: 0, last: -9, text: r.look }; G.shake = 0; E.sfx('gate'); }   // the world hangs for a beat halfway up the wall
+    if (S.riseT != null) S.riseT += dt; S.rise = on ? ss(S.riseT / 0.25) * ss((c - r.c1) / 1.6) : 0;
+    if (on) { const p = E.closeAt(G.s); S.gain = Math.max(S.gain || 0, p / r.p0 - 1); S.gainP = p; S.gainT = 1.5; if (c - r.c1 < 1.6 && !S.topped) { S.topped = true; E.sfx('shield'); E.buzz(40); E.burst(P.x, P.y, '#8ff0c0', 46, 460); G.shake = Math.max(G.shake || 0, 0.35); G.vy = -E.CONFIG.flap * E.PHYS; STG.thrust = 0; STG.grace = Math.max(STG.grace, 1.1); } } else if (S.gainT > 0) S.gainT -= dt; }
+  if (S.fall > 0) { const c = E.cOf(E.kAtX(fallX(S))), y = (q) => E.yOf(E.lane(E.kC(q)).mid), g = (y(c - 0.4) - y(c + 0.1)) / 0.5, u = clamp((o.fw.c0 - c) / (o.fw.c0 - o.fw.c1), 0, 1); sp = lerp(1, g > 8 ? clamp(lerp(370, 580, u) * S.U / g / RATE, 0.1, 1) : 1, S.fall); }   // the drop sets the pace: down at 370 px/s, then faster and faster
   const k2 = Math.max(0, E.kC(E.SC() - RATE * dt * sp)); STG.wps = (G.s - k2) / dt;
   if (!dodge) { STG.ox *= Math.exp(-dt * 4.5); if (Math.abs(STG.ox) < 0.5) STG.ox = 0; P.x = E.PX + STG.ox; }
   P.y = E.yOf(G.pL); P.vy = G.vy;
@@ -1820,6 +1839,8 @@ function steer(S, dt) {
   STG.ox = P.x - E.PX;
 }
 // things in the lane (S.put / S.gate) and things flying about while the lane is open (S.mv)
+// a close shave: sparks and a tick
+function graze(P, G) { if (G.inv > 0) return; E.burst(P.x, P.y, '#fff3c4', 12, 260); E.sfx('coin'); }
 function things(S, dt) {
   const P = STG.P, G = E.G, R = E.R;
   for (const b of S.obs) {
@@ -1829,7 +1850,7 @@ function things(S, dt) {
       if (!b.hit && Math.abs(dx) < b.w / 2 + R * 0.35 && (P.y - R * 0.55 < b.t || P.y + R * 0.55 > b.b)) { b.hit = true; S.hit(b.why); }
       if (!b.past && dx < -b.w / 2 - R * 0.4) { b.past = true; if (!b.hit) { E.sfx('gate'); if (b.pass) b.pass(b); } } continue; }
     b.y = l.y1 - c(b.f) * h + (b.dy || 0); if (b.got || (!b.why && !b.get)) continue;
-    const d = Math.hypot(b.x - P.x, b.y - P.y); if (b.why ? d < b.r * 0.72 + R * 0.5 && !b.hit : d < b.r + R * 0.75) { if (b.why) { b.hit = true; S.hit(b.why); } else { b.got = true; b.gone = !b.stay; b.get(b); } }
+    const d = Math.hypot(b.x - P.x, b.y - P.y); if (b.why && !b.hit && !b.near && d < b.r * 0.72 + R * 1.5 && b.x < P.x) { b.near = true; graze(P, G); } if (b.why ? d < b.r * 0.72 + R * 0.5 && !b.hit : d < b.r + R * 0.75) { if (b.why) { b.hit = true; S.hit(b.why); } else { b.got = true; b.gone = !b.stay; b.get(b); } }
   }
   for (const m of S.mv) { if (m.get && !m.gone && Math.hypot(m.x - P.x, m.y - P.y) < m.r + R * 0.75) { m.gone = true; m.get(m); } m.age = (m.age || 0) + dt; m.x += m.vx * dt; m.y += m.vy * dt; m.rot = (m.rot || 0) + (m.spin || 0) * dt; if (m.k != null) { const x = E.xOf(m.k) + m.dx, y = E.yOf(m.L); m.vx = (x - m.x) / dt; m.vy = (y - m.y) / dt; m.x = x; m.y = y; } if (m.why && !m.hit && S.dodging) { const d = m.w ? Math.hypot(Math.max(0, Math.abs(m.x - P.x) - m.w / 2), Math.max(0, Math.abs(m.y - P.y) - m.h / 2)) : Math.hypot(m.x - P.x, m.y - P.y) - m.r * 0.78; if (d < R * 0.5) { m.hit = true; S.hit(m.why); } } }
   S.mv = S.mv.filter(m => !m.gone && (m.y < E.VH + 120 || m.k != null) && m.y > -160 && m.x > -200 && m.x < E.VW + 260);
@@ -1842,6 +1863,7 @@ function shaft(S) { const x = fallX(S), w = chuteHalf(); return [Math.max(4, x -
 // down with the line: on it, a little above the middle of the screen so the next row can be seen coming
 function ride(S, dt) {
   const P = STG.P, G = E.G, L = E.lane(E.kAtX(fallX(S))).mid, to = S.area.y0 + S.area.h * (S.mobile ? 0.42 : 0.36); if (S.offL == null) S.offL = P.y - E.yOf(L);
+  if (!S.landed && E.cOf(E.kAtX(fallX(S))) <= STG.cur.fw.c1 + 0.3) { S.landed = true; G.shake = 1; E.buzz(90); E.burst(P.x, P.y + 14, '#ff6b78', 50, 480); S.tone(70, 0.45, 'sawtooth', 0.08); }   // the bottom
   const y = E.yOf(L); G.camL += (E.Lof(y) - E.Lof(to)) * Math.min(1, dt * 13 * S.fall); S.offL *= Math.exp(-dt * 6); P.y = S.lastY = clamp(E.yOf(L) + S.offL, S.area.y0 + E.R, S.area.y1 - E.R);
 }
 // rows of wreckage hang across the drop, fixed to the map like everything else, each with one way through. o: {make(i) → {why, draw}, gap = the way through, step = px between rows}
@@ -1853,6 +1875,14 @@ function plunge(S, dt, o) {
     for (let x = h - g / 2 - r; x > -W - r * 0.2; x -= r * 2.5) add(x); for (let x = h + g / 2 + r; x < W + r * 0.2; x += r * 2.5) add(x); }
 }
 STG.plunge = plunge;
+// a sky-high run: green light from above, speed lines streaming down, and the gain since it took off counting up beside the rider
+STG.drawRise = (c, S) => { const f = S.rise; if (!(f > 0)) return; const H = E.VH, t = S.riseT * 1100 * S.U;
+  c.save(); c.globalAlpha = f; const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(60,235,150,0.13)'); g.addColorStop(0.45, 'rgba(60,235,150,0)'); g.addColorStop(1, 'rgba(255,200,90,0.06)'); c.fillStyle = g; c.fillRect(0, 0, E.VW, H);
+  c.fillStyle = 'rgba(255,255,255,0.5)'; for (let i = 0; i < 30; i++) { const h = 50 + (i * 31) % 90, x = (i * 0.618 % 1) * E.VW, y = (t * (1.2 + (i % 4) * 0.25) + i * 173) % (H + 240) - 160; c.fillRect(Math.round(x), Math.round(y), 2, h); } c.restore(); };
+function gainText(c, S) { if (!(S.gainT > 0) || !(S.gain > 0.02)) return; const k = clamp(S.U, 0.8, 1.15), left = STG.P.x > 190, x = STG.P.x - (left ? 92 * k : -100 * k), y = STG.P.y + 6; c.globalAlpha = Math.min(1, S.gainT * 2); S.text(c, '+' + Math.round(S.gain * 100).toLocaleString('en-US') + '%', x, y, { size: S.topped ? 48 : 32, fill: '#8ff0c0' }); S.text(c, '$' + (S.gainP < 10 ? S.gainP.toFixed(2) : Math.round(S.gainP).toLocaleString('en-US')), x, y + 30, { size: 16, fill: '#ffd84a' }); c.globalAlpha = 1; }
+// little words that float up where something happened: +1 life, -1 life
+STG.floats = []; STG.say1 = (x, y, text, fill) => STG.floats.push({ x, y, text, fill, t: 0 });
+function drawFloats(c, S) { for (const q of STG.floats) { q.t += Math.min(0.05, Math.max(0, E.G.t - (q.at ?? E.G.t))); q.at = E.G.t; c.globalAlpha = clamp((1.1 - q.t) * 3, 0, 1); S.text(c, q.text, q.x, q.y - 34 - q.t * 46, { size: 32, fill: q.fill }); } STG.floats = STG.floats.filter(q => q.t < 1.1); c.globalAlpha = 1; }
 STG.drawFall = (c, S) => {   // the same map, dropping: the real daily closes as one red line, wind rushing up, a red edge on the screen
   const f = S.fall, w = STG.cur.fw; if (!(f > 0)) return; const H = E.VH, t = S.fallT * 900 * S.U;
   c.save(); c.globalAlpha = f; const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(255,40,60,0.12)'); g.addColorStop(0.5, 'rgba(255,40,60,0)'); g.addColorStop(1, 'rgba(255,40,60,0.14)'); c.fillStyle = g; c.fillRect(0, 0, E.VW, H);
@@ -1870,17 +1900,19 @@ function upArrows(c, S) { const o = STG.cur; if (!o.ups) { o.ups = []; for (let 
 
 // ---------- the world waits: the first super jump, the first steering ----------
 STG.stopTap = (now) => { const s = STG.stop; if (!s || s.need !== 'super' || s.t < 0.7) return; s.n = now - s.last <= 0.36 ? s.n + 1 : 1; s.last = now; s.all++; E.sfx('puff'); E.buzz(10); if (s.n >= 4 || s.all >= 12) STG.release(); };
-STG.release = () => { const s = STG.stop; if (!s) return; STG.stop = null; STG.taught[s.need] = true; STG.grace = 1; if (STG.dlg) STG.dlg.life = Math.max(STG.dlg.life, STG.dlg.t + 1.4); if (s.need === 'super') E.G.flapReq = E.G.superReq = true; };
+STG.release = () => { const s = STG.stop; if (!s) return; STG.stop = null; STG.taught[s.need] = true; STG.grace = 1; if (STG.dlg) STG.dlg.life = Math.max(STG.dlg.life, STG.dlg.t + 1.4); if (s.need !== 'steer') { E.G.flapReq = E.G.superReq = true; STG.thrust = 0.7; } };
 STG.stopTick = (dt) => { const s = STG.stop; s.t += dt; if (STG.dlg) STG.dlg.t = Math.min(STG.dlg.t + dt, STG.dlg.life - 1.4); if (E.BOT && s.t > 1.2) return STG.release();
   { const y = E.yOf(E.G.pL), to = E.CH_TOP + (E.CH_BOT - E.CH_TOP) * (E.SHORT ? 0.62 : 0.58); E.G.camL += (E.Lof(y) - E.Lof(to)) * Math.min(1, dt * 6); STG.P.y = E.yOf(E.G.pL); STG.S.fy = null; }   // bring the rider to the middle of the screen, clear of the speech box
+  if (s.need === 'look' && s.t > 0.95) STG.release();
   if (s.need === 'steer') { s.n += Math.abs(IN.dx) + (IN.left || IN.right ? 400 * dt : 0); if (s.t > 0.9 && s.n > 60) STG.release(); } IN.dx = IN.dy = 0; tapQ = false; };
 STG.drawStop = (c) => { const s = STG.stop; if (!s || E.G.phase !== 'play') return; const a = clamp(s.t * 4, 0, 1), P = STG.P, u = clamp(STG.S.U, 0.8, 1.15), b = 0.5 + 0.5 * Math.sin(s.t * 8);
-  c.save(); c.globalAlpha = a * 0.62; c.fillStyle = '#05060f'; c.fillRect(0, 0, E.VW, E.VH); c.globalAlpha = a; E.drawPlayer(); const cx = clamp(P.x, 150, E.VW - 150), y = P.y + 66 * u;
-  if (s.need === 'super') { const r = 15, g = 42, lit = performance.now() / 1000 - s.last <= 0.36 ? s.n : 0; for (let i = 0; i < 4; i++) { const x = cx + (i - 1.5) * g, on = i < lit, bob = !lit && Math.floor(s.t * 6) % 6 === i ? -5 : 0; c.fillStyle = '#17131f'; c.fillRect(x - r - 3, y - r - 3 + bob, r * 2 + 6, r * 2 + 6); c.fillStyle = on ? '#ffd84a' : bob ? '#8a7a3c' : '#3a4058'; c.fillRect(x - r, y - r + bob, r * 2, r * 2); } STG.S.text(c, '快速连点 4 下', cx, y + 56, { size: 32, fill: '#ffd84a' }); }
+  c.save(); c.globalAlpha = a * (s.need === 'look' ? 0.3 : 0.62); c.fillStyle = '#05060f'; c.fillRect(0, 0, E.VW, E.VH); c.globalAlpha = a; E.drawPlayer(); const cx = clamp(P.x, 150, E.VW - 150), y = P.y + 66 * u;
+  if (s.need === 'look') { const x = E.VW * (E.MOBILE ? 0.5 : 0.56), y2 = E.VH * 0.4; STG.S.text(c, s.text[0], x, y2, { size: 44, fill: '#8ff0c0' }); STG.S.text(c, s.text[1], x, y2 + 44, { size: 24, fill: '#fff3c4' }); }
+  else if (s.need === 'super') { const r = 15, g = 42, lit = performance.now() / 1000 - s.last <= 0.36 ? s.n : 0; for (let i = 0; i < 4; i++) { const x = cx + (i - 1.5) * g, on = i < lit, bob = !lit && Math.floor(s.t * 6) % 6 === i ? -5 : 0; c.fillStyle = '#17131f'; c.fillRect(x - r - 3, y - r - 3 + bob, r * 2 + 6, r * 2 + 6); c.fillStyle = on ? '#ffd84a' : bob ? '#8a7a3c' : '#3a4058'; c.fillRect(x - r, y - r + bob, r * 2, r * 2); } STG.S.text(c, '快速连点 4 下', cx, y + 56, { size: 32, fill: '#ffd84a' }); }
   else { const k = 46 + b * 16; c.fillStyle = '#ffd84a'; for (const q of [-1, 1]) { c.beginPath(); c.moveTo(P.x + q * (k + 22), P.y); c.lineTo(P.x + q * k, P.y - 16); c.lineTo(P.x + q * k, P.y + 16); c.fill(); } STG.S.text(c, IN.touch || E.MOBILE ? '手指左右拖' : '左右移动鼠标', cx, y + 34, { size: 32, fill: '#ffd84a' }); }
   c.restore(); };
 // a heart that goes bad takes its place in the row with it, never the last one
-STG.rot = (kind) => { const L = STG.slots, i = L.lastIndexOf(kind), G = E.G; if (i < 0) return; if (i < G.hearts && G.hearts > 1) G.hearts--; if (L.length > 3) L.splice(i, 1); else L[i] = 'red'; E.sfx('hurt'); };
+STG.rot = (kind) => { const L = STG.slots, i = L.lastIndexOf(kind), G = E.G; if (i < 0) return; if (i < G.hearts && G.hearts > 1) G.hearts--; if (L.length > 3) L.splice(i, 1); else L[i] = 'red'; E.sfx('hurt'); STG.say1(STG.P.x, STG.P.y, _t('烂了 -1'), '#c9b6ff'); };
 // test pilots: where to aim in the lane, and how to dodge
 STG.aim = (ty, human) => {
   const S = STG.S; if (!S) return ty; const P = STG.P, see = (human ? 270 : 320) * E.HSC, l = S.ln(S.q), h = l.y1 - l.y0; let near = null, pick = null;
@@ -1938,11 +1970,11 @@ STG.drawHalves = (c) => { const r = halfR(); for (const h of STG.halves) for (co
 STG.drawTail = (c) => { STG.drawHalves(c); for (const q of STG.shards) { c.save(); c.globalAlpha = 1 - q.t / 0.9; c.translate(q.x - q.t * 60, q.y + q.t * q.t * 260); c.rotate(-q.t * 2.5); coinArt(c, q.kind, 0, 0, q.r * (1 + q.t * 0.8), 1); c.restore(); } for (let i = STG.tail.length - 1; i >= 0; i--) { const t = STG.tail[i]; coin(c, t.kind, t.x, t.y + Math.sin(E.G.t * 4 + i) * 2, Math.max(4, 13 * t.sc)); } };
 STG.drawLane = (c) => {
   const o = STG.cur, S = STG.S, d = o.def; for (const r of o.ribbons || []) ribbon(c, r);
-  upArrows(c, S); STG.drawFall(c, S);
+  upArrows(c, S); STG.drawFall(c, S); STG.drawRise(c, S);
   if (d.draw) { c.save(); d.draw(S, c); c.restore(); }
   if (!(S.fall > 0.5)) for (const b of S.obs) if (!b.gone && b.x != null && b.x < E.VW + 200 && b.draw) { c.save(); b.gate ? b.draw(c, b.x, Math.min(b.l.y0, b.t), b.t, b.b, Math.max(b.l.y1, b.b), b) : b.draw(c, b.x, b.y, b); c.restore(); }
   STG.drawTail(c); for (const m of S.mv) { c.save(); m.draw(c, m.x, m.y, m); c.restore(); }
-  c.save(); fallPrice(c, S); c.restore();
+  c.save(); fallPrice(c, S); gainText(c, S); drawFloats(c, S); c.restore();
   if (S.dodging && !S.fall && !E.BOT && (S.dt0 || 0) < 2.2) { const a = 0.5 + 0.5 * Math.sin(S.age * 9), q = 34 * Math.max(0.8, S.U) + a * 6; c.fillStyle = `rgba(255,216,74,${0.55 + a * 0.45})`; for (let i = 0; i < 4; i++) { c.save(); c.translate(STG.P.x, STG.P.y); c.rotate(i * Math.PI / 2); c.beginPath(); c.moveTo(q + 10, 0); c.lineTo(q, -8); c.lineTo(q, 8); c.fill(); c.restore(); } }
 };
 STG.drawOver = (c) => { const d = STG.cur && STG.cur.def; if (d && d.over && STG.S) { c.save(); d.over(STG.S, c); c.restore(); } };
@@ -1997,25 +2029,25 @@ window.STG_ART = {};
 STG.script([
   { id: 'genesis', from: '2009-01-03', to: '2010-05-10', dur: 9, noHurt: true, npc: { id: 'satoshi', who: '戴兜帽的发帖人', hist: '2009 年，银行又在等救市。我写了一种钱，不归银行管。', how: '点一下往上飞，点一下挖一个块。' } },
   { id: 'pizza', from: '2010-05-10', to: '2010-08-15', dur: 8, npc: { id: 'coder', who: '饿着肚子的程序员', hist: '2010 年，一万个比特币，换两张披萨。谁送？', how: '热乎的，接住！' } },
-  { id: 'bubble1', from: '2010-08-15', to: '2011-11-15', dur: 12, surge: 45, npc: { id: 'forum', who: '论坛老用户', late: '中本聪在论坛发完最后一帖，人就不见了。', how: '第一次暴涨来了！快速连点四下，超级跳，追上去！' } },
-  { id: 'y2012', from: '2011-11-15', to: '2012-12-20', dur: 7 },
-  { id: 'rally13', from: '2012-12-20', to: '2013-11-12', dur: 8, surge: 43 },
-  { id: 'hodl', from: '2013-11-12', to: '2014-02-01', dur: 10.5, pace: [['2013-11-12', '2013-12-04', 4, 46], ['2013-12-04', '2013-12-16', 2]], ribbons: [{ d: '2013-11-29', label: '$1,000' }], npc: { id: 'hodler', who: '半夜发帖的网友', hist: '2013 年底，比特币第一次破一千美元，全网上头。', how: '两周腰斩！别慌，拿住：I AM HODLING！' } },
+  { id: 'bubble1', from: '2010-08-15', to: '2011-11-15', dur: 12, surge: 32, up: ['2011-04-15', '2011-06-08', 3], npc: { id: 'forum', who: '论坛老用户', late: '中本聪在论坛发完最后一帖，人就不见了。', how: '第一次暴涨来了！快速连点四下，超级跳，追上去！' } },
+  { id: 'y2012', from: '2011-11-15', to: '2012-12-20', dur: 4.5 },
+  { id: 'rally13', from: '2012-12-20', to: '2013-10-27', dur: 8, surge: 43, up: ['2013-02-28', '2013-04-09', 2.6] },
+  { id: 'hodl', from: '2013-10-27', to: '2014-02-01', dur: 11, up: ['2013-10-28', '2013-11-30', 3.2, ['冲上 1,000 美元！', '一个月涨到五倍，连点别停']], pace: [['2013-11-30', '2013-12-16', 2.6]], ribbons: [{ d: '2013-11-29', label: '$1,000' }], npc: { id: 'hodler', who: '半夜发帖的网友', hist: '2013 年底，比特币第一次破一千美元，全网上头。', how: '两周腰斩！别慌，拿住：I AM HODLING！' } },
   { id: 'gox', from: '2014-02-01', to: '2014-04-20', dur: 12, npc: { id: 'protester', who: '举牌讨钱的用户', hist: '2014 年，门头沟（Mt.Gox）不让提币了，85 万个比特币没了。', how: '提款门要关了，从缝里钻！' } },
-  { id: 'flat', from: '2014-04-20', to: '2017-01-01', dur: 9.5 },
+  { id: 'flat', from: '2014-04-20', to: '2017-01-01', dur: 7.5 },
   { id: 'ico', from: '2017-01-01', to: '2017-09-20', dur: 16, npc: { id: 'flyer', who: '路边发传单的人', hist: '2017 年，写份白皮书就敢发币，人人都在冲 ICO。', how: '空气币砸下来了！动鼠标或手指，带着人躲。' } },
-  { id: 'top17', from: '2017-09-20', to: '2017-12-20', dur: 5.5, surge: 44, ribbons: [{ d: '2017-12-18', label: '$20,000', miss: true }] },
+  { id: 'top17', from: '2017-09-20', to: '2017-12-20', dur: 6, surge: 44, up: ['2017-11-12', '2017-12-17', 2.8, ['直奔 2 万美元！', '一个月涨两倍，连点别停']], ribbons: [{ d: '2017-12-18', label: '$20,000', miss: true }] },
   { id: 'bear18', from: '2017-12-20', to: '2018-12-17', dur: 10, npc: { id: 'miner', who: '抱着矿机的矿工', hist: '2018 年，币价跌掉八成，矿机论斤卖，ICO 币基本归零。', how: '坡很长，拿稳了。' } },
   { id: 'y2019', from: '2018-12-17', to: '2020-02-03', dur: 6 },
   { id: 'c312', from: '2020-02-03', to: '2020-05-25', dur: 11.5, pace: [['2020-02-03', '2020-03-12', 5.4]], npc: { id: 'trader', who: '抱着电脑的交易员', hist: '2020 年 3 月 12 日，比特币两天腰斩，全网爆仓。', how: '砸下来了！左右躲，别跟着一起爆！' } },
   { id: 'defi', from: '2020-05-25', to: '2020-10-05', dur: 11, npc: { id: 'farmer', who: '戴草帽的农夫', hist: '2020 年 DeFi 之夏，存币就送新币，大家管这叫挖矿种地。', how: '山药、寿司都是币，熟了就收，别等它烂。' } },
-  { id: 'doge', from: '2020-10-05', to: '2021-06-10', dur: 14, surge: 44, ribbons: [{ d: '2020-12-16', label: '$20,000' }], npc: { id: 'shiba', who: '一只柴犬', late: '我本来是个玩笑，2021 年马斯克一喊，我就上天了。', how: '上来！连点四下，带你冲月球！' } },
+  { id: 'doge', from: '2020-10-05', to: '2021-06-10', dur: 13, surge: 44, up: ['2020-12-14', '2021-01-08', 2.8], ribbons: [{ d: '2020-12-16', label: '$20,000' }], npc: { id: 'shiba', who: '一只柴犬', late: '我本来是个玩笑，2021 年马斯克一喊，我就上天了。', how: '上来！连点四下，带你冲月球！' } },
   { id: 'nft', from: '2021-06-10', to: '2022-04-28', dur: 12, npc: { id: 'gallery', who: '画廊老板', hist: '2021 年，一张猴子小图片，能卖几百万美元。', how: '接住头像，换张脸，手感也跟着变。' } },
   { id: 'luna', from: '2022-04-28', to: '2022-06-20', dur: 11, npc: { id: 'operator', who: '印钞机旁的操作员', hist: '2022 年 5 月，UST 脱锚，跌破 1 美元，只能狂印 LUNA 去救。', how: '越印越多，别被埋了！' } },
   { id: 'y2022', from: '2022-06-20', to: '2022-10-28', dur: 3 },
   { id: 'ftx', from: '2022-10-28', to: '2022-12-05', dur: 14, npc: { id: 'queuer', who: '排在队尾的用户', hist: '2022 年 11 月，FTX 挪了我们的钱，提不出来了。', how: '弹窗来了！动鼠标或手指，躲开。' } },
   { id: 'y2023', from: '2022-12-05', to: '2024-01-08', dur: 5 },
-  { id: 'etf', from: '2024-01-08', to: '2024-12-20', dur: 10, surge: 46, ribbons: [{ d: '2024-12-05', label: '$100,000' }], npc: { id: 'banker', who: '穿西装的基金经理', hist: '2024 年，比特币 ETF 过了，华尔街也来上车了。' } },
+  { id: 'etf', from: '2024-01-08', to: '2024-12-20', dur: 10, surge: 46, up: ['2024-11-05', '2024-11-22', 2.4], ribbons: [{ d: '2024-12-05', label: '$100,000' }], npc: { id: 'banker', who: '穿西装的基金经理', hist: '2024 年，比特币 ETF 过了，华尔街也来上车了。' } },
   { id: 'meme', from: '2024-12-20', to: '2025-11-05', dur: 15, npc: { id: 'newbie', who: '刚上车的网友', hist: '2025 年，总统都发币了，币安人生几天冲到五亿美元。', how: '杠杆拉满，冲！' } },
   { id: 'y2026', from: '2025-11-05', to: '2026-11-25', dur: 5 },
   { id: 'last', from: '2026-11-25', to: 'today', dur: 8.5, pace: [['2026-11-25', '2026-12-03', 2.8]], npc: { id: 'hodler', who: '半夜发帖的网友', how: '三天又跌了 28%。这次什么都别按，拿住！' } },
@@ -2083,7 +2115,7 @@ _t.add({
   '别人爆掉的仓位': 'someone else’s liquidation',
   '一天，190 亿美元的仓位爆没了。': '$19 billion in positions, liquidated in a day.',
   '三天又跌了 28%。这次什么都别按，拿住！': 'Down 28% in three days. This time touch nothing. Hold!',
-  '手一抖，卖在了最低点': 'shaky hands: sold the bottom', '别按': 'DON’T TAP',
+  '手一抖，卖在了最低点': 'shaky hands: sold the bottom', '别按': 'DON’T TAP', '冲上 1,000 美元！': '$1,000, HERE WE GO!', '一个月涨到五倍，连点别停': 'Up 5x in a month. Keep tapping', '直奔 2 万美元！': 'STRAIGHT TO $20,000!', '一个月涨两倍，连点别停': 'Tripled in a month. Keep tapping', '+1 命': '+1 LIFE', '满了': 'FULL', '烂了 -1': 'ROTTEN -1',
 });
 </script>
 <script>/* What floats in the lane, stage by stage. The way to play never changes: tap to fly. Three market moods change what your hands do: a surge wants the super jump, a crash turns the lane into a shaft you fall down (def.fall), and ICO / FTX open the lane for a few seconds of dodging (def.dodge).
@@ -2110,7 +2142,7 @@ STG.reg('genesis', {
 STG.reg('pizza', { init(S) { S.heart(5, 0.7, 'pizza'); S.heart(6.4, 0.3, 'pizza'); } });
 
 // autumn 2010: the first surge. The world stops until the player has tried the super jump. In December the man who wrote it all signs off for good: his account goes dark as we pass
-STG.reg('bubble1', { how: 1, stop: 'super', init(S) { const q0 = S.qd('2010-12-13'); S.data.q0 = q0; S.put({ q: q0 + 1, f: 0.2, draw: (c, x, y) => { const on = S.q < q0 + 0.3, k = z(S) * 1.15; c.translate(x, y); c.scale(k, k);
+STG.reg('bubble1', { how: '2011-04-13', stop: 'super', init(S) { const q0 = S.qd('2010-12-13'); S.data.q0 = q0; S.put({ q: q0 + 1, f: 0.2, draw: (c, x, y) => { const on = S.q < q0 + 0.3, k = z(S) * 1.15; c.translate(x, y); c.scale(k, k);
   S.box(-27, -30, 54, 60, 8, on ? '#22304a' : '#15161f', on ? '#7cf0b0' : '#4b5066'); px(c, on ? '#46597d' : '#262836', -16, -22, 32, 32); px(c, '#0c0d16', -10, -14, 20, 20); if (on) { px(c, '#7cf0b0', -6, -6, 4, 5); px(c, '#7cf0b0', 3, -6, 4, 5); } px(c, on ? '#46597d' : '#262836', -20, 10, 40, 14); px(c, on ? '#4fe08f' : '#5a5d70', 14, 18, 8, 8); } });
   const q1 = S.qd('2011-06-20'); wreck(S, [[q1, 0.86]], '2011 年崩盘的碎块'); },
   update(S) { if (!S.data.said && S.q > S.data.q0 - 1.2) { S.data.said = 1; S.say(S.o.npc.who, S.o.npc.late); } } });
@@ -2121,7 +2153,7 @@ function wreck(S, list, why) { list.forEach(([q, f], i) => S.put({ q, f: floatY(
 STG.reg('rally13', { init(S) { const q = S.qd('2013-04-12'); wreck(S, [[q, 0.84]], '2013 年 4 月崩盘的碎块'); } });
 
 // December 2013: over $1,000, then more than half gone in two weeks. The lane follows the real closes straight down and you fall with it
-STG.reg('hodl', { fall: ['2013-12-05', '2013-12-16', '2013-12-19'], how: 1, stop: 'steer', update(S, dt) { STG.plunge(S, dt, { make: (i) => ({ why: '腰斩的碎块', draw: rubble(S, i, 23 * z(S)) }), gap: 172, step: 300 }); } });
+STG.reg('hodl', { fall: ['2013-12-05', '2013-12-16', '2013-12-19'], how: 1, stop: 'steer', update(S, dt) { STG.plunge(S, dt, { make: (i) => ({ why: '腰斩的碎块', draw: rubble(S, i, 23 * z(S)) }), gap: 190, step: 400 }); } });
 
 // 2014-02: the shutters of Mt. Gox. Fly through what is still open
 const shutters = (S) => (c, x, t, gt, gb, b) => {
@@ -2154,7 +2186,7 @@ const DAYS = { flat: [['2015-01-15', 0.6], ['2016-08-04', 0.4]], y2019: [['2019-
 for (const id in DAYS) STG.reg(id, { init(S) { for (const [d, c] of DAYS[id]) { const q = S.qd(d); if (q > 1.2) wick(S, q, c); } } });
 
 // 2020-03-12: the bottom falls out; liquidated positions blow up on the way down
-STG.reg('c312', { fall: ['2020-03-07', '2020-03-12', '2020-03-13'], how: 1, stop: 'steer', update(S, dt) { STG.plunge(S, dt, { make: () => ({ why: '爆掉的仓位', draw: (c, x, y) => { const d = y - S.P.y, u = S.U; S.danger(c, x, y, 23 * z(S)); S.spr(c, 'meme/boom', 4, d > 300 * u ? 0 : d > 190 * u ? 1 : d > 60 * u ? 2 : 3, x, y, 72 * z(S)); } }), gap: 172, step: 300 }); } });
+STG.reg('c312', { fall: ['2020-03-07', '2020-03-12', '2020-03-13'], how: 1, stop: 'steer', update(S, dt) { STG.plunge(S, dt, { make: () => ({ why: '爆掉的仓位', draw: (c, x, y) => { const d = y - S.P.y, u = S.U; S.danger(c, x, y, 23 * z(S)); S.spr(c, 'meme/boom', 4, d > 300 * u ? 0 : d > 190 * u ? 1 : d > 60 * u ? 2 : 3, x, y, 72 * z(S)); } }), gap: 190, step: 400 }); } });
 
 // DeFi summer: gather yam and sushi; the yam rots within days (August 2020); the unicorn hands out a heart (Uniswap's airdrop, 17 September)
 STG.reg('defi', { init(S) {
@@ -2611,17 +2643,19 @@ const SC = () => { if (!CMAP) return G.s; if (scS !== G.s) { scS = G.s; scC = cO
 const xOf = (k) => PX - (cOf(k) - SC()) * PXW;        // past is to the LEFT
 const kAtX = (x) => kC(SC() + (PX - x) / PXW);
 
+// the band as drawn: on a sky-high run it closes in to a steep chimney around the price, the way the first version did
+function band(k) { let up = interp(k, 'up'), lo = interp(k, 'lo'); const t = STG_ON && STG.tube(k); if (t) { const m = lerp((up + lo) / 2, STG.tubeAt(k), t), h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * STG.TUBE / ppl(), t); up = m + h; lo = m - h; } return { up, lo }; }
 function lane(k) {
   let up, lo;
   if (k > ORIGIN_K) {
     const u = k - ORIGIN_K, mid = ORIGIN_L + 0.04 * Math.sin(u * 0.22) + 0.012 * Math.sin(u * 0.6), half = CONFIG.band * CONFIG.room * (0.18 + 0.02 * Math.sin(u * 0.15));   // gentle warm-up before prices exist
     up = mid + half; lo = mid - half;
     if (STG_ON && u < 9) { const w = u / 9, e = w * w * (3 - 2 * w); up = lerp(interp(ORIGIN_K, 'up'), up, e); lo = lerp(interp(ORIGIN_K, 'lo'), lo, e); }   // no step where the real prices begin
-  } else { const kk = Math.max(0, k); up = interp(kk, 'up'); lo = interp(kk, 'lo'); }
+  } else { const b = band(Math.max(0, k)); up = b.up; lo = b.lo; }
   const minHalf = CONFIG.band * CONFIG.room * Math.max(100, (CH_BOT - CH_TOP) * 0.2) / ppl() / ZF, mid = (up + lo) / 2;
   if ((up - lo) / 2 < minHalf) { up = mid + minHalf; lo = mid - minHalf; }
   if (STG_ON) { const f = STG.chute(k); if (f) {   // a crash: for these days the lane follows the real closes instead of the smoothed band, and its two lines stand a little apart sideways, so it drops like the chart did
-    const M = (q) => { q = Math.max(0, q); const b = (interp(q, 'up') + interp(q, 'lo')) / 2, w = STG.chuteW(f, q); return w > 0 ? lerp(b, lg(dayClose(clamp(q, f.k1, f.k0))), w) : b; }, w = STG.chuteW(f, k), m = M(k), c = cOf(k), h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * 0.24 / ppl(), c > f.c0 ? STG.ss(1 - (c - f.c0) / 4) : c < f.c1 ? STG.ss(1 - (f.c1 - c) / 4.5) : 1), a = STG.chuteA() * w;   // before the top and after the low it eases from and to the band, and is wide again by the time the price jumps about
+    const M = (q) => { q = Math.max(0, q); const e = band(q), b = (e.up + e.lo) / 2, w = STG.chuteW(f, q); return w > 0 ? lerp(b, lg(dayClose(clamp(q, f.k1, f.k0))), w) : b; }, w = STG.chuteW(f, k), m = M(k), c = cOf(k), h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * 0.24 / ppl(), c > f.c0 ? STG.ss(1 - (c - f.c0) / 4) : c < f.c1 ? STG.ss(1 - (f.c1 - c) / 4.5) : 1), a = STG.chuteA() * w;   // before the top and after the low it eases from and to the band, and is wide again by the time the price jumps about
     return { up: Math.max(m, M(kC(c + a))) + h, lo: Math.min(m, M(kC(c - a))) - h, mid: m }; }
     const w = STG.open(k); if (w > 0) { const h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * 0.62 / ppl(), w); up = mid + h; lo = mid - h; } }
   return { up, lo, mid };
@@ -2952,7 +2986,7 @@ function drawSuperFx() {   // 超级跳特效：两圈向外扩散的金色冲�
   const a = Math.min(1, u * 8, f / 0.2), sc = 0.8 + 0.25 * Math.min(1, u * 6) - 0.05 * Math.max(0, u * 6 - 1) / 5;
   ctx.save(); ctx.globalAlpha = a; ctx.translate(x + 30, STG_ON ? y + 46 : y - 40); ctx.scale(sc, sc); ctx.rotate(-0.06);
   ctx.font = `900 ${MOBILE ? 20 : 24}px ${SANS}`; ctx.textAlign = 'left'; ctx.lineJoin = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(40,18,6,0.9)';
-  const t = _t('触发杠杆，超级跳！'); ctx.strokeText(t, 0, 0); ctx.fillStyle = '#ffd27a'; ctx.fillText(t, 0, 0);
+  if (STG_ON && G.superN) { ctx.scale(1 + G.superN * 0.22, 1 + G.superN * 0.22); } const t = STG_ON && G.superN ? [0, '25x!', '50x!', '100x!', '125x!'][G.superN] : _t('触发杠杆，超级跳！'); ctx.strokeText(t, 0, 0); ctx.fillStyle = '#ffd27a'; ctx.fillText(t, 0, 0);
   ctx.restore();
 }
 function burst(x, y, color, n = 14, spd = 220) {
@@ -3006,7 +3040,7 @@ function update(dt) {
     G.flapReq = false;
     if (G.superReq) {
       G.superReq = false; G.superFx = 0.7; G.cd = C.flapCooldown; G.lastFlapT = G.t; G.lastFlapR = G.runTime; G.puff = 0.3;
-      const big = STG_ON && STG.climb(); if (big) { STG.rush = 0.6; G.superFx = 0.7; G.shake = Math.max(G.shake || 0, 0.25); } G.superBig = big;
+      const big = STG_ON && STG.climb(); if (big) { STG.rush = 0.6; G.superFx = 0.7; G.shake = Math.max(G.shake || 0, 0.25); if (STG.S.rise > 0) STG.thrust = 0.6; } G.superN = G.t - (G.superAt ?? -9) < 1.7 && G.t > G.superAt ? Math.min(4, (G.superN || 0) + 1) : 0; G.superAt = G.t;   // one after another: the leverage goes up
       G.vy = -C.flap * PHYS * Math.sqrt(big ? 3 : C.superMul) * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1; if (G.beh) G.beh.supers++;
       sfx('gate'); buzz(25); burst(PX, yOf(G.pL), '#ffd27a', 40, 420);
       for (let i = 0; i < 28; i++) G.parts.push({ x: PX - 10 + rand(-6, 6), y: yOf(G.pL) + 12, vx: rand(-60, 60), vy: rand(260, 520), life: rand(0.35, 0.7), t: 0, color: Math.random() < 0.5 ? '#fff3c4' : '#ffb03a', r: rand(2.5, 5), glow: true });
@@ -3018,7 +3052,7 @@ function update(dt) {
       G.parts.push({ x: PX + 18, y: yOf(G.pL) + 10, vx: rand(20, 50), vy: rand(-10, 10), life: 0.6, t: 0, color: 'rgba(230,235,255,0.5)', r: 4, smoke: true });
     }
   }
-  const vy0 = G.vy; G.vy = Math.min(C.vyDown * PHYS, G.vy + C.gravity * PHYS * dt * (STG_ON ? STG.feel('g') : 1));
+  const vy0 = G.vy; G.vy = Math.min(C.vyDown * PHYS, G.vy + C.gravity * PHYS * dt * (STG_ON ? STG.feel('g') * (STG.thrust > 0 && G.vy < 0 ? 0.35 : 1) : 1));
   G.jellyV = (G.jellyV || 0) + (-420 * (G.jelly || 0) - 9 * (G.jellyV || 0)) * dt; G.jelly = (G.jelly || 0) + G.jellyV * dt;
   // 位移按这一帧的平均速度算，再补上原来 60 帧算法自带的半步偏移：60Hz 下和原来逐帧一致，30 / 90 / 120 / 144Hz 跳得一样高（原来 24Hz 比 144Hz 矮 15%）
   G.pL -= ((vy0 + G.vy) / 2 + (G.vy - vy0) / dt / 120) * dt / ppl();
@@ -3165,12 +3199,13 @@ function camera(dt) {
   const look = Math.max(kC(SC() - 6), 0), mid = lane(look).mid;
   const off = (mid - G.camL) * ppl() / (CH_BOT - CH_TOP);           // fraction of chart height
   const dz = MOBILE ? 0.06 : 0.14, excess = Math.sign(off) * Math.max(0, Math.abs(off) - dz);
-  const drop = STG_ON && G.phase === 'play' && STG.S && STG.S.fall > 0 ? 1 - STG.S.fall : 1;   // in a crash the camera goes down with the rider instead (stages.js ride)
+  const rise = STG_ON && G.phase === 'play' && STG.S && STG.S.rise || 0, drop = rise ? 1 - rise : STG_ON && G.phase === 'play' && STG.S && STG.S.fall > 0 ? 1 - STG.S.fall : 1;
+  if (rise) { const y = yOf(lane(G.s).mid), to = CH_TOP + (CH_BOT - CH_TOP) * 0.56; G.camL += (Lof(y) - Lof(to)) * Math.min(1, dt * 11) * rise; }   // in a crash the camera goes down with the rider instead (stages.js ride)
   G.camL += excess * (CH_BOT - CH_TOP) / ppl() * Math.min(1, dt * 2.2) * drop;
   // never let the player leave the chart
   const py = yOf(G.pL), m = 40;
-  if (drop > 0.5 && py < CH_TOP + m) G.camL += (CH_TOP + m - py) / ppl();
-  if (drop > 0.5 && py > CH_BOT - m) G.camL -= (py - (CH_BOT - m)) / ppl();
+  if ((drop > 0.5 || rise) && py < CH_TOP + m) G.camL += (CH_TOP + m - py) / ppl();
+  if ((drop > 0.5 || rise) && py > CH_BOT - m) G.camL -= (py - (CH_BOT - m)) / ppl();
   // the painted scene follows the camera's climbs and dives a little (Zimo: flying up while the ground stays put is dizzying), then settles back over ~1.6 s
   if (G.camSlow == null || Math.abs(G.camL - G.camSlow) * ppl() > VH) G.camSlow = G.camL;
   G.camSlow = lerp(G.camSlow, G.camL, Math.min(1, dt / 1.6));
@@ -3198,7 +3233,7 @@ function bot(dt) {
     }
   }
   if (STG_ON) ty = STG.aim(ty, human);
-  if (STG_ON && G.t > (G.botSup || 0)) { const a = kC(SC() - 7), y2 = yOf(lane(a).mid); if (yOf(G.pL) - y2 > (human ? 190 : 150) * PHYS && yOf(G.pL) - ty > -10) { G.botSup = G.t + (human ? rand(1, 1.5) : 0.9); G.flapReq = G.superReq = true; } }   // the pilots use the super jump too when the price takes off
+  if (STG_ON && (G.t > (G.botSup || 0) || G.botSup > G.t + 3)) { const a = kC(SC() - 7), y2 = yOf(lane(a).mid); if (yOf(G.pL) - y2 > (human ? 190 : 150) * PHYS && yOf(G.pL) - ty > -10) { G.botSup = G.t + (STG.S.rise > 0 ? (human ? rand(0.65, 0.95) : 0.6) : human ? rand(1, 1.5) : 0.9); G.flapReq = G.superReq = true; } }   // the pilots use the super jump too when the price takes off
   perceived.push({ t: G.t, ty: ty + (human ? rand(-10, 10) : 0), py: yOf(G.pL), vy: G.vy });
   while (perceived.length > 1 && perceived[0].t < G.t - (human ? 0.2 : 0)) perceived.shift();
   const p = perceived[0], h = 0.12 + (human ? 0.2 : 0);
