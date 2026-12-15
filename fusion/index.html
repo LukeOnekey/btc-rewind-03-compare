@@ -1005,7 +1005,7 @@ const EN = {
   '终点就在眼前，你把最后一段留给了遗憾。': 'The finish was in sight. You left the last stretch to regret.',
   '飞了 {yearsBack} 年，刚好经历一轮牛熊，然后就被熊吃了。': 'You flew {yearsBack#year}, one full cycle. Then the bear ate you.',
   '倒在了 Mt.Gox 年代，那时候人们还不知道私钥该自己拿。': 'You fell in the Mt. Gox era, before people held their own keys.',
-  '倒在了 ICO 年代，你和那些空气币一样没留下痕迹。': 'You fell in the ICO era and left as much behind as most ICOs.',
+  '倒在了 ICO 年代，你和那些归零币一样没留下痕迹。': 'You fell in the ICO era and left as much behind as most ICOs.',
   '倒在了 2022，那年倒下的不止你，还有 LUNA 和 FTX。': 'You fell in 2022. You\'re in good company: LUNA, FTX.',
   '都飞到 ETF 时代了，华尔街都进场了，你却离场了。': 'You made it to the ETF era. Wall Street got in. You got out.',
   '被 {fudHits} 块爆仓碎片砸中，FUD 吃得比饭还多。': '{fudHits#hit} from liquidation debris. You eat FUD for breakfast.',
@@ -1409,7 +1409,7 @@ const JABS = [
   [v => v.yearsLeft < 1, ['离今天只剩 {yearsLeft} 年，你在终点线前躺下了。', '终点就在眼前，你把最后一段留给了遗憾。']],
   [v => v.yearsBack >= 3 && v.yearsBack < 6, ['飞了 {yearsBack} 年，刚好经历一轮牛熊，然后就被熊吃了。']],
   [v => v.year >= 2011 && v.year <= 2014, ['倒在了 Mt.Gox 年代，那时候人们还不知道私钥该自己拿。']],
-  [v => v.year === 2017 || v.year === 2018, ['倒在了 ICO 年代，你和那些空气币一样没留下痕迹。']],
+  [v => v.year === 2017 || v.year === 2018, ['倒在了 ICO 年代，你和那些归零币一样没留下痕迹。']],
   [v => v.year === 2022, ['倒在了 2022，那年倒下的不止你，还有 LUNA 和 FTX。']],
   [v => v.year >= 2024, ['都飞到 ETF 时代了，华尔街都进场了，你却离场了。']],
   [v => v.fudHits >= 2, ['被 {fudHits} 块爆仓碎片砸中，FUD 吃得比饭还多。', '{fudHits} 块碎片，你是爆仓新闻的忠实读者。']],
@@ -2067,7 +2067,7 @@ STG.script([
   { id: 'hodl', from: '2013-10-27', to: '2014-02-01', dur: 11, up: ['2013-10-28', '2013-11-30', 272, 408, 411], pace: [['2013-11-30', '2013-12-16', 2.6]], ribbons: [{ d: '2013-11-29', label: '$1,000' }], npc: { id: 'hodler', who: '半夜发帖的网友', hist: '2013 年底抢疯了，首破一千美元，监管禁令一砸，立马暴跌！', how: '两周腰斩！别慌，拿住：I AM HODLING！' } },
   { id: 'gox', from: '2014-02-01', to: '2014-04-20', dur: 12, npc: { id: 'protester', who: '举牌讨钱的用户', hist: '2014 年，门头沟丢了 85 万枚比特币，提不出币，币价崩了！', how: '提款门要关了，从缝里钻！' } },
   { id: 'flat', from: '2014-04-20', to: '2017-01-01', dur: 7.5, note: ['2014–2016 年', '门头沟之后熬了两年熊市，2017 年初才重回一千美元。'] },
-  { id: 'ico', from: '2017-01-01', to: '2017-09-20', dur: 16, npc: { id: 'flyer', who: '路边发传单的人', hist: '2017 年，写份白皮书就能发币众筹，热钱狂冲 ICO，币价炒疯了！', how: '空气币砸下来了！动鼠标或手指，带着人躲。' } },
+  { id: 'ico', from: '2017-01-01', to: '2017-09-20', dur: 16, npc: { id: 'flyer', who: '路边发传单的人', hist: '2017 年，写份白皮书就能发币众筹，热钱狂冲 ICO，币价炒疯了！', how: '归零币砸下来了！动鼠标或手指，带着人躲。' } },
   { id: 'top17', from: '2017-09-20', to: '2017-12-20', dur: 6, surge: 44, up: ['2017-11-12', '2017-12-17', 297, 445, 542], ribbons: [{ d: '2017-12-18', label: '$20,000', miss: true }], note: ['2017 年底', '华尔街上线比特币期货，全球散户疯抢，币价飙近 2 万美元！'] },
   { id: 'bear18', from: '2017-12-20', to: '2018-12-17', dur: 10, npc: { id: 'miner', who: '抱着矿机的矿工', hist: '2018 年 ICO 泡沫破了，币价跌掉八成，矿机不够电费，论斤卖！', how: '坡很长，拿稳了。' } },
   { id: 'y2019', from: '2018-12-17', to: '2020-02-03', dur: 7.5, up: ['2019-04-01', '2019-06-26', 392, 258, 400], note: ['2019 年', '脸书宣布要发币，市场又热了，币价从三千多美元反弹到一万以上！'] },
@@ -2097,7 +2097,7 @@ _t.add({
   '论坛老用户': 'Old forum regular', 
   '半夜发帖的网友': 'A late-night poster', '腰斩的碎块': 'debris from the 50% crash',
   '举牌讨钱的用户': 'A customer with a sign', '关上的提款门': 'a closing withdrawal gate',
-  '路边发传单的人': 'Guy handing out flyers', '漏气的空气币': 'a deflated coin', '空气币的白皮书': 'a worthless white paper', '空气币的火箭': 'a worthless coin’s rocket',
+  '路边发传单的人': 'Guy handing out flyers', '漏气的归零币': 'a deflated coin', '归零币的白皮书': 'a worthless white paper', '归零币的火箭': 'a worthless coin’s rocket',
   '抱着矿机的矿工': 'Miner hugging his rig', 
   '抱着电脑的交易员': 'Trader clutching a laptop', '爆掉的仓位': 'a liquidated position',
   '戴草帽的农夫': 'Farmer in a straw hat', 
@@ -2125,7 +2125,7 @@ _t.add({
   '2014 年，门头沟丢了 85 万枚比特币，提不出币，币价崩了！': '2014: Mt. Gox lost 850,000 BTC and froze withdrawals, crashing the market.',
   '提款门要关了，从缝里钻！': 'The shutters are closing. Fly through the gaps!',
   '2017 年，写份白皮书就能发币众筹，热钱狂冲 ICO，币价炒疯了！': '2017: write a white paper, crowdfund a coin. ICO fever sent prices soaring!',
-  '空气币砸下来了！动鼠标或手指，带着人躲。': 'Dead coins incoming! Move the mouse or your finger to dodge.',
+  '归零币砸下来了！动鼠标或手指，带着人躲。': 'Dead coins incoming! Move the mouse or your finger to dodge.',
   '2018 年 ICO 泡沫破了，币价跌掉八成，矿机不够电费，论斤卖！': '2018: the ICO bubble popped. BTC fell 80%, and miners sold rigs by the kilo.',
   '坡很长，拿稳了。': 'Long way down. Stay steady.',
   '熊市里掉下来的碎块': 'bear market debris',
@@ -2198,7 +2198,7 @@ STG.reg('gox', { init(S) { const shut = {}; (STG.fuse ? ['2014-03-10', '2014-04-
     pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(STG.fuse ? S.qd('2014-09-15') : S.L(11.4), 0.7, 'red'); } });
 
 // 2017: the lane opens, worthless coins rain down; on 4 September one stamp ends it
-const RAIN = [[2, '漏气的空气币'], [4, '漏气的空气币'], [5, '漏气的空气币'], [0, '空气币的白皮书'], [2, '漏气的空气币'], [3, '空气币的火箭']];
+const RAIN = [[2, '漏气的归零币'], [4, '漏气的归零币'], [5, '漏气的归零币'], [0, '归零币的白皮书'], [2, '漏气的归零币'], [3, '归零币的火箭']];
 STG.reg('ico', { dodge: [6.2, '2017-09-04'],
   init(S) { S.data.n = 0; S.data.c = 0; },
   update(S, dt) {
