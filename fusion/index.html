@@ -399,7 +399,7 @@ const EN = {
   '再来一趟': 'Fly again',
   '从本章继续': 'Retry chapter', '从这一关继续': 'Retry stage', '从这一关继续，飞到终点也算通关': 'Stage retries count as a clear', '充值比特币信仰，原地复活': 'Top up your Bitcoin faith: respawn here', '原地复活，飞到终点也算通关': 'Respawned runs still count as a clear', '信仰充值 · 原地复活': 'Faith topped up · back in',
   '分享本局': 'Share',
-  '从创世区块飞到今天，居然还完好无损。': 'Genesis to today, and somehow still in one piece.',
+  '从创世区块飞到今天，居然还完好无损。': 'Genesis to today, and somehow still in one piece.', '从创世区块飞到今天，靠充值信仰续了命，也算到了。': 'Genesis to today. Your faith needed a top-up, but you made it.', '从创世区块飞到今天，磕磕碰碰，总算到了。': 'Genesis to today. A few bumps, but you made it.', '从创世区块飞到今天，撞了 {n} 次，伤痕累累，但币还拿着。': 'Genesis to today. Hit {n} times, battered, still holding.',
   '抵达时间': 'Reached',
   '本局得分': 'Score',
   '个人最佳': 'Best',
@@ -2458,6 +2458,7 @@ if (Q.has('px')) CONFIG.pxWorld = +Q.get('px');   // 对比用：?px=0 关掉像
 const STG = window.STG, STG_ON = !!STG && STG.order.length > 0 && !Q.has('classic');
 // fusion (Niq, 2026-12-15): the old course, speed and feel under the new stages. ?newmap = Luke's map as it was
 const FUSE = STG_ON && !Q.has('newmap'); if (STG) STG.fuse = FUSE;
+if (FUSE) CONFIG.superMul = 3;   // Niq 2026-12-15: super jump 3x as high
 if (FUSE) CONFIG.steep = 0;   // Niq 2026-12-15: the camera zooming in ~25% for six weeks around each crash made flat stretches stretch and squash; the fusion crashes are already steep chutes
 let K_L0 = null, K_L1 = null; const lateF = (k) => { if (!FUSE) return 1; if (K_L0 == null) { K_L0 = kOf('2022-01-01'); K_L1 = kOf('2023-06-01'); } const t = Math.min(1, Math.max(0, (K_L0 - k) / (K_L0 - K_L1))); return 1 - 0.4 * t * t * (3 - 2 * t); };   // fusion: from 2023 one screen holds 0.3 decades, not 0.5, so the later, smaller moves stand as tall as the early ones
 const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.8, at: null };
@@ -2507,6 +2508,7 @@ const lg = Math.log10;
 // so the drops you are told about are the drops you feel. Window: full effect within ±2 weeks of the day, fading out by ±6.
 const STEEP = ['2011-06-19', '2013-12-05', '2014-02-24', '2017-09-04', '2018-11-14', '2020-03-12', '2021-05-19', '2022-05-10', '2022-06-13', '2022-11-09', '2024-08-05', '2025-10-10', '2026-12-05'].map(d => Date.parse(d + 'T00:00:00Z'));
 const steepF = (k) => { const ms = dayMs(k); let f = 1; for (const d of STEEP) { const u = Math.abs(ms - d) / WEEK, t = Math.min(1, Math.max(0, (6 - u) / 4)); f = Math.min(f, 1 - CONFIG.steep * t * t * (3 - 2 * t)); } return f; };
+const WIDE = [['2010-09-09', '2010-10-11', 1.59], ['2011-04-19', '2011-05-25', 1.5], ['2012-05-31', '2012-07-09', 1.5], ['2012-12-28', '2013-01-29', 1.5], ['2013-03-17', '2013-03-17', 1.5], ['2013-09-22', '2013-11-11', 1.5], ['2015-09-26', '2015-10-21', 1.5], ['2016-04-30', '2016-05-26', 1.5], ['2016-10-08', '2016-10-23', 1.5], ['2016-12-01', '2016-12-15', 1.5], ['2017-11-13', '2017-12-01', 1.5], ['2019-03-22', '2019-03-26', 1.5], ['2019-04-27', '2019-05-04', 1.5], ['2020-10-01', '2021-01-10', 1.5], ['2021-01-26', '2021-02-05', 1.5], ['2023-06-06', '2023-06-20', 1.5], ['2023-09-21', '2023-11-28', 2.28], ['2024-01-19', '2024-03-03', 1.5], ['2024-08-29', '2024-11-18', 1.88], ['2025-03-23', '2025-05-12', 2.13], ['2025-06-20', '2025-07-04', 1.5], ['2025-09-17', '2025-09-25', 1.5], ['2025-12-21', '2025-12-27', 1.5], ['2026-07-23', '2026-08-21', 1.5]].map(([a, b, f]) => [Date.parse(a + 'T00:00:00Z'), Date.parse(b + 'T00:00:00Z'), f]);   // Niq 2026-12-15: every climb that measured narrow across the flight path (<150 px desktop, scan) at least 50% wider, the narrowest up to ~130 px across; ramps in and out over ~3 weeks
 const W = [];
 for (let k = 0; k < N; k++) { const r = RAW[N - 1 - k]; W.push({ date: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], ro: r[6], rc: r[7] }); }
 const exK = (k) => 10 ** exAt(dayMs(k));   // the stretch at candle k, as a price factor: a height's price there is 10 ** L / exK(k)
@@ -2834,7 +2836,8 @@ function lane(k) {
   } else { const b = band(Math.max(0, k)); up = b.up; lo = b.lo; }
   const minHalf = CONFIG.band * CONFIG.room * Math.max(100, (CH_BOT - CH_TOP) * 0.2) / ppl() / ZF, mid = (up + lo) / 2;
   if ((up - lo) / 2 < minHalf) { up = mid + minHalf; lo = mid - minHalf; }
-  if (FUSE && k <= ORIGIN_K) { const r = interp(Math.max(0, k), 'rw') || 1; if (r > 1) { const m2 = (up + lo) / 2, h2 = (up - lo) / 2 * r; up = m2 + h2; lo = m2 - h2; } }
+  if (FUSE && k <= ORIGIN_K) { const ms = dayMs(Math.max(0, k)); let r = interp(Math.max(0, k), 'rw') || 1;
+    let wf = 1; for (const [a, b, f] of WIDE) { const u = Math.min((ms - a) / (3 * WEEK), (b - ms) / (3 * WEEK)) + 1; if (u > 0) { const t = Math.min(1, u); wf = Math.max(wf, 1 + (f - 1) * t * t * (3 - 2 * t)); } } r *= wf; if (r > 1) { const m2 = (up + lo) / 2, h2 = (up - lo) / 2 * r; up = m2 + h2; lo = m2 - h2; } }
   if (STG_ON) { const f = STG.chute(k); if (f) {   // a crash: for these days the lane follows the real closes instead of the smoothed band, and its two lines stand a little apart sideways, so it drops like the chart did
     const M = (q) => { q = Math.max(0, q); const e = band(q), b = (e.up + e.lo) / 2, w = STG.chuteW(f, q); return w > 0 ? lerp(b, lg(dayClose(clamp(q, f.k1, f.k0))), w) : b; }, w = STG.chuteW(f, k), m = M(k), c = cOf(k), h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * 0.24 / ppl(), c > f.c0 ? STG.ss(1 - (c - f.c0) / 4) : c < f.c1 ? STG.ss(1 - (f.c1 - c) / 4.5) : 1), a = STG.chuteA() * w;   // before the top and after the low it eases from and to the band, and is wide again by the time the price jumps about
     return { up: Math.max(m, M(kC(c + a))) + h, lo: Math.min(m, M(kC(c - a))) - h, mid: m }; }
@@ -5764,6 +5767,8 @@ function showRekt() {
 function showWin() {
   const v = storyCtx(); v.hearts = G.hearts; const st = Story.win(v);
   document.getElementById('winTitleTag').textContent = _t('称号：') + st.title;
+  { const n = (G.hitList || []).length;   // Niq 2026-12-15: "unscathed" only when nothing hit you
+    document.getElementById('winTitle').textContent = G.continued ? _t('从创世区块飞到今天，靠充值信仰续了命，也算到了。') : !n ? _t('从创世区块飞到今天，居然还完好无损。') : n <= 3 ? _t('从创世区块飞到今天，磕磕碰碰，总算到了。') : _t('从创世区块飞到今天，撞了 {n} 次，伤痕累累，但币还拿着。', { n }); }
   document.getElementById('winRoast').textContent = '';
   document.getElementById('winJab').textContent = st.jabs.join(' ');
   G.winShareText = _t('比特币的 17 年，一个喷气背包，飞完了。轮到你。') + ' ' + gameUrl();   // copy deck V5 §6
