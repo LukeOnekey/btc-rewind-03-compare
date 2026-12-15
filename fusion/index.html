@@ -1668,7 +1668,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + 
 const len = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').length;
 const hold = (zh) => Math.max(2, len(zh) / 6);   // seconds a line stays: at most 6 characters a second, timed on the Chinese so both languages play the same
 
-STG.bind = (env) => { E = env; STG.on = true; STG.order.forEach(o => { o.k0 = E.kOf(o.from); o.k1 = o.to === 'today' ? 0 : E.kOf(o.to); o.def = STG.defs[o.use || o.id] || {}; }); STG.order.forEach((_, i) => STG.prefetch(i)); for (const k of Object.keys(window.STG_ART || {})) img(k); buildMap(); };
+STG.bind = (env) => { E = env; STG.on = true; if (STG.fuse) { const at = (id) => STG.order.find(o => o.id === id); at('gox').to = at('flat').from = '2015-01-14'; at('ftx').to = at('y2023').from = '2023-03-01'; STG.defs.ico.dodge = ['2017-02-01', '2017-09-04']; STG.defs.ftx.dodge = ['2022-11-08', '2023-02-20']; }   /* fusion: the mini-games run over a longer stretch of dates at the old speed */ STG.order.forEach(o => { o.k0 = E.kOf(o.from); o.k1 = o.to === 'today' ? 0 : E.kOf(o.to); o.def = STG.defs[o.use || o.id] || {}; }); STG.order.forEach((_, i) => STG.prefetch(i)); for (const k of Object.keys(window.STG_ART || {})) img(k); buildMap(); };
 STG.kStart = () => STG.order[0].k0;
 STG.indexOf = (id) => STG.order.findIndex(o => o.id === id);
 STG.maxH = () => STG.slots.length;
@@ -1736,7 +1736,7 @@ function buildMap() {
     const Q2 = new Map(); cell.forEach((c, j) => { const k = (j + 0.5) / R, mi = c.q.f ? -1 : mvs.findIndex(v => k <= v.kA && k >= v.kB); c.mv = mi >= 0; c.mvN = c.mv ? mvs[mi].name : null; c.st = stOf(k); const q = Q2.get(c.q) || { n: 0, mv: 0 }; q.n++; if (c.mv) q.mv++; Q2.set(c.q, q); });
     for (const [g, q] of Q2) g.wq = q.n > q.mv ? Math.max(1, (g.base * q.n - q.mv) / (q.n - q.mv)) : 1;
     const plain = new Set(['hodl', 'c312', 'last']), Wd = new Float64Array(n);   // their drop play is gone in the fusion, so nothing needs the extra seconds
-    cell.forEach((c, j) => { const w = c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : c.mv || plain.has(c.st) ? 1 : c.q.wq, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : 1) * (+(SPD.st[c.st] ?? STG.stDef[c.st]) || 1); Wd[j] = Math.log(w / Math.max(0.1, x)); });
+    cell.forEach((c, j) => { const w = 1, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : 1) * (+(SPD.st[c.st] ?? STG.stDef[c.st]) || 1); Wd[j] = Math.log(w / Math.max(0.1, x)); });
     for (let pass = 0; pass < 2; pass++) { const r = 2 * R, P = new Float64Array(n + 1); for (let j = 0; j < n; j++) P[j + 1] = P[j] + Wd[j]; for (let j = 0; j < n; j++) { const a = Math.max(0, j - r), b = Math.min(n, j + r + 1); Wd[j] = (P[b] - P[a]) / (b - a); } }   // speed changes ramp over ~2 weeks each side: no sudden stretch
     for (let j = 0; j < n; j++) m[j + 1] = m[j] + Math.exp(Wd[j]) / R;
   }
@@ -1745,7 +1745,7 @@ function buildMap() {
   for (const o of STG.order) { o.lq = mL ? (q) => (E.cOf(o.k0) - E.cOf(kL(cL(o.k0) - q * RATE))) / RATE : null; o.len = (E.cOf(o.k0) - E.cOf(o.k1)) / RATE; const d = o.def.dodge; o.dg = d && d.map(q => typeof q === 'string' ? (E.cOf(o.k0) - E.cOf(E.kOf(q))) / RATE : o.lq ? o.lq(q) : q);
     if (o.fall) { const f = o.fw = o.fall, c = E.cOf(o.k0); f.c0 = E.cOf(f.k0); f.c1 = E.cOf(f.k1); o.dg = [(c - f.c0) / RATE - 0.3, (c - f.c1) / RATE + (E.MOBILE ? 0.95 : 0.4)]; } if (o.rise) { o.rise.c0 = E.cOf(o.rise.k0); o.rise.c1 = E.cOf(o.rise.k1); } }
 }
-STG.stDef = { gox: 0.3, ftx: 0.35, luna: 0.4 };   // these stages are a set piece (withdrawal doors, FTX dodging, LUNA pile): give it room
+STG.stDef = { luna: 0.4 };   // these stages are a set piece (withdrawal doors, FTX dodging, LUNA pile): give it room
 STG.rebuild = () => buildMap();
 // ---------- a crash on the map itself ----------
 STG.chute = (k) => { for (const o of STG.order) { const f = o.fw; if (f && k < f.k0 + 4 && k > f.k1 - 4) { const c = E.cOf(k); return c < f.c0 + 16 && c > f.c1 - 20 ? f : null; } } return null; };
@@ -1779,7 +1779,7 @@ function makeS(o) {
     gate(b) { S.obs.push({ gate: true, c: 0.5, g: 0.3, w: 50, ...b }); },
     hit(why) { if (E.G.safe || E.G.inv > 0) return false; E.hurt(why, 'fud'); return true; },      // costs a heart (1.8 s of grace after). why: short Chinese noun phrase, it is printed on the result card as the cause
     // every pick-up is a heart. An empty place is filled; with none empty the row grows by one, up to 5. Each place keeps the look of the heart that filled it
-    heal(kind) { const G = E.G, L = STG.slots, full = G.hearts >= 5; kind = kind || 'red'; STG.say1(P.x, P.y, full ? _t('满了') : _t('+1 命'), '#ff9fb0'); if (G.hearts < L.length) L[G.hearts++] = kind; else if (L.length < 5) { L.push(kind); G.hearts++; } else { const i = L.lastIndexOf('red'); L[i < 0 ? L.length - 1 : i] = kind; } G.heals = (G.heals || 0) + 1; G.heartPop = 0.6; E.sfx('shield'); E.burst(P.x, P.y, '#ff6b7d', 18, 200); },
+    heal(kind) { const G = E.G, L = STG.slots, full = !STG.fuse && G.hearts >= 5; kind = kind || 'red'; STG.say1(P.x, P.y, full ? _t('满了') : _t('+1 命'), '#ff9fb0'); if (G.hearts < L.length) L[G.hearts++] = kind; else if (STG.fuse || L.length < 5) { L.push(kind); G.hearts++; } else { const i = L.lastIndexOf('red'); L[i < 0 ? L.length - 1 : i] = kind; } G.heals = (G.heals || 0) + 1; G.heartPop = 0.6; E.sfx('shield'); E.burst(P.x, P.y, '#ff6b7d', 18, 200); },
     heart(q, f, kind, get) { const r = 16 * clamp(S.U, 0.78, 1.15); S.obs.push({ q, f: typeof f === 'function' ? f : (t) => f + Math.sin(t * 2.6 + q) * 0.07, r, get: (b) => { S.heal(kind); E.burst(b.x, b.y, '#ffd0d6', 14, 220); if (get) get(b); }, draw: (c, x, y) => bigHeart(c, kind, x, y, r * 2.3, S.age + q) }); },
     danger,
     say(who, text, secs) { STG.queue.push({ who, npc: o.def.npc, id: o.npc && o.npc.who === who ? o.npc.id : '', text, t: 0, life: secs || hold(text) }); },
@@ -2194,8 +2194,8 @@ const shutters = (S) => (c, x, t, gt, gb, b) => {
   one(t - 4, gt, false); one(gb, b + 4, true); S.spr(c, 'gox/lamp', 2, Math.floor(S.age * 6) % 2, x, t - 12 * z(S), 42 * z(S));
 };
 // once you are through, the door slams shut behind you: the gap snaps closed, the screen jolts, a heavy clang
-STG.reg('gox', { init(S) { const shut = {}; [[5.6, 0.62], [7.2, 0.38], [8.8, 0.62], [10.4, 0.4]].forEach(([q, c], i) => S.gate({ q: S.L(q), w: 54 * z(S), c: (t) => c + Math.sin(t * 1.7 + i * 1.5) * 0.05, g: () => shut[i] == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - shut[i]) / 0.11), why: '关上的提款门', draw: shutters(S),
-    pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(S.L(11.4), 0.7, 'red'); } });
+STG.reg('gox', { init(S) { const shut = {}; (STG.fuse ? ['2014-03-10', '2014-04-21', '2014-06-02', '2014-07-14', '2014-08-25', '2014-10-06', '2014-11-17', '2014-12-22'].map((d, i) => [S.qd(d), [0.62, 0.38, 0.6, 0.4, 0.64, 0.36, 0.58, 0.42][i]]) : [[5.6, 0.62], [7.2, 0.38], [8.8, 0.62], [10.4, 0.4]]).forEach(([q, c], i) => S.gate({ q: STG.fuse ? q : S.L(q), w: 54 * z(S), c: (t) => c + Math.sin(t * 1.7 + i * 1.5) * 0.05, g: () => shut[i] == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - shut[i]) / 0.11), why: '关上的提款门', draw: shutters(S),
+    pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(STG.fuse ? S.qd('2014-09-15') : S.L(11.4), 0.7, 'red'); } });
 
 // 2017: the lane opens, worthless coins rain down; on 4 September one stamp ends it
 const RAIN = [[2, '漏气的空气币'], [4, '漏气的空气币'], [5, '漏气的空气币'], [0, '空气币的白皮书'], [2, '漏气的空气币'], [3, '空气币的火箭']];
@@ -2359,6 +2359,7 @@ if (Q.has('px')) CONFIG.pxWorld = +Q.get('px');   // 对比用：?px=0 关掉像
 const STG = window.STG, STG_ON = !!STG && STG.order.length > 0 && !Q.has('classic');
 // fusion (Niq, 2026-12-15): the old course, speed and feel under the new stages. ?newmap = Luke's map as it was
 const FUSE = STG_ON && !Q.has('newmap'); if (STG) STG.fuse = FUSE;
+let K_L0 = null, K_L1 = null; const lateF = (k) => { if (!FUSE) return 1; if (K_L0 == null) { K_L0 = kOf('2022-01-01'); K_L1 = kOf('2023-06-01'); } const t = Math.min(1, Math.max(0, (K_L0 - k) / (K_L0 - K_L1))); return 1 - 0.4 * t * t * (3 - 2 * t); };   // fusion: from 2023 one screen holds 0.3 decades, not 0.5, so the later, smaller moves stand as tall as the early ones
 const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.6, at: null };
 DEV.spd = (() => { const d = { all: 1, st: {}, mv: {} }; try { const v = JSON.parse(localStorage.getItem('fusionSpeed') || 'null'); if (v && typeof v === 'object') return { all: +v.all || 1, st: v.st || {}, mv: v.mv || {} }; } catch (e) {} return d; })();
 try { const v = localStorage.getItem('fusionSlow'); if (v && !Q.has('slow')) DEV.slow = +v; } catch (e) {}
@@ -2406,7 +2407,7 @@ function buildBands() { // Bollinger (20w, 2σ) on log close, forward in time, l
   const sm = (arr, r) => arr.map((_, i) => { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const v = arr[i + d]; if (v !== undefined) { s += v; n++; } } return s / n; });
   const fast = cl.map((_, i) => { let s = 0, n = 0; for (let d = -3; d <= 3; d++) { const v = cl[i + d]; if (v !== undefined) { const w = Math.exp(-d * d / 4.5); s += v * w; n += w; } } return s / n; });   // centred, ~1.5-week smoothing: no lag
   const kE = kOf('2014-01-01'), kL = kOf('2016-06-01');
-  const Vb = (j) => { const k = N - 1 - j, t = Math.min(1, Math.max(0, (kE - k) / (kE - kL))), e = t * t * (3 - 2 * t); return CONFIG.zoomEarly + (CONFIG.zoom - CONFIG.zoomEarly) * e; };
+  const Vb = (j) => Vb0(j) * lateF(N - 1 - j), Vb0 = (j) => { const k = N - 1 - j, t = Math.min(1, Math.max(0, (kE - k) / (kE - kL))), e = t * t * (3 - 2 * t); return CONFIG.zoomEarly + (CONFIG.zoom - CONFIG.zoomEarly) * e; };
   const SF = RAW.map((_, j) => steepF(N - 1 - j)), V0 = (j) => Vb(j) * SF[j];   // the zoom the camera will actually use there
   const jB = N - ND - 1; for (let j = jB + 1; j < N; j++) halfs[j] = Math.max(halfs[j], halfs[jB]);   // daily tail: 20 days of σ is narrower than 20 weeks; keep the weekly width as a floor
   // corridor centre leans from the lagging 20-week mean toward the price itself, but never moves faster than you can climb or dive
@@ -2414,7 +2415,7 @@ function buildBands() { // Bollinger (20w, 2σ) on log close, forward in time, l
   for (let j = 1; j < N; j++) { const v = V0(j) / 526 / CONFIG.weeksPerSec; lm[j] = Math.min(lm[j - 1] + CONFIG.climbSafe * v, Math.max(lm[j - 1] - CONFIG.diveSafe * v, lm[j])); }
   // width: the usual 2σ, capped at 30% of the chart each side, plus extra room while the price is moving fast
   const late = (j) => STG_ON && !FUSE ? 1.12 - 0.12 * Math.max(0, Math.min(1, (kOf('2018-06-01') - (N - 1 - j)) / 120)) : 1;   // the new course starts forgiving and narrows from mid-2018 on
-  const hw = halfs.map((h, j) => late(j) * SF[j] * CONFIG.band * CONFIG.room * (Math.min(h, 0.3 * Vb(j)) + CONFIG.moveRoom * Math.abs((fast[Math.min(N - 1, j + 2)] - fast[Math.max(0, j - 2)]) / 4)));   // × SF: same width in pixels when zoomed in
+  const hw = halfs.map((h, j) => lateF(N - 1 - j) * late(j) * SF[j] * CONFIG.band * CONFIG.room * (Math.min(h, 0.3 * Vb0(j)) + CONFIG.moveRoom * Math.abs((fast[Math.min(N - 1, j + 2)] - fast[Math.max(0, j - 2)]) / 4)));   // × SF: same width in pixels when zoomed in
   const up = sm(lm.map((m, j) => m + hw[j]), 2), lo = sm(lm.map((m, j) => m - hw[j]), 2), bw = sm(halfs.map(h => 2 * h), 10);
   if (STG_ON && !FUSE) {   // the smoothed lane misses the sharpest tops and bottoms (June 2011, 12 March 2020…): lift or lower it there so the price itself always stays inside
     const top = [], bot = [];
@@ -2704,7 +2705,7 @@ function lane(k) {
 }
 // zoom by era, eased slowly: the wild early years get more room, the $1k+ era gets the stretched, dramatic scale
 const K_EARLY = kOf('2014-01-01'), K_LATE = kOf('2016-06-01');
-const targetV = (k) => { const t = clamp((K_EARLY - k) / (K_EARLY - K_LATE), 0, 1), e = t * t * (3 - 2 * t); return lerp(CONFIG.zoomEarly, CONFIG.zoom, e) * ZF * steepF(Math.max(0, k)); };
+const targetV = (k) => { const t = clamp((K_EARLY - k) / (K_EARLY - K_LATE), 0, 1), e = t * t * (3 - 2 * t); return lerp(CONFIG.zoomEarly, CONFIG.zoom, e) * ZF * steepF(Math.max(0, k)) * lateF(Math.max(0, k)); };
 
 // ================= items =================
 function buildItems() {
@@ -5166,6 +5167,8 @@ const MOVES = [
   for (let t = A; t <= B; t += DAY) { const v = dailyClose(t); if (v) ext = m.up ? Math.max(ext, v) : Math.min(ext, v); }
   return { ...m, kA: kOf(m.a), kB: kOf(m.b), ref, ext };
 });
+if (FUSE) MOVES.forEach((m) => { if (!m.up) return; const A = Date.parse(m.a + 'T00:00:00Z'), prev = MOVES.filter(x => x !== m && x.kB > m.kA).map(x => Date.parse(x.b + 'T00:00:00Z')), lo = Math.max(prev.length ? Math.max(...prev) : 0, A - 40 * 7 * DAY);
+  let bt = A, bv = m.ref; for (let t = lo; t <= A + 6 * DAY; t += DAY) { const v = dailyClose(t); if (v && v < bv) { bv = v; bt = t; } } m.a = new Date(bt).toISOString().slice(0, 10); m.kA = kOf(m.a); m.ref = bv; });   // the rise counts from the real bottom, so it lasts as long as it really climbed
 const fmtPx = (v) => '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 10 ? v.toFixed(0) : v.toFixed(2));
 const fmtMove = (m, p) => m.up ? (p >= 1 ? '×' + (1 + p).toFixed(p >= 9 ? 0 : 1) : '+' + Math.round(p * 100) + '%') : '−' + Math.round(-p * 100) + '%';
 function moveTally() {   // e.g. 扛过 11 次暴跌 · 追上 7 段主升浪
@@ -5297,8 +5300,9 @@ const REPORT = [
 const HUDNUM = { ms: 0, close: 0, at: 0 };
 const BEARS = [['2011-06-08', '2011-11-20', '2011 年熊市'], ['2014-01-01', '2015-08-31', '2014 年熊市'], ['2018-01-01', '2018-12-31', '2018 年熊市'], ['2022-01-01', '2022-12-31', '2022 年熊市']].map(([a, b, n]) => [Date.parse(a), Date.parse(b), n]);
 // 生命值底板：位置只在这里算一次（受伤时碎心的动画也用它）；手机上收窄，给正中的年月和章节名让位
-const heartBox = () => { if (STG_ON) { const n = STG.maxH(), rw = n * (MOBILE ? 16 : 24) + (MOBILE ? 10 : 16), rh = MOBILE ? 28 : 34; return { rw, rh, rx: VW - SAFE.r - rw - 12, ry: SAFE.t + (MOBILE ? 60 : 56) }; } const rw = MOBILE ? 80 : 108, rh = MOBILE ? 32 : 44; return { rw, rh, rx: VW - SAFE.r - rw - 12, ry: SAFE.t + (VW < 360 ? 102 : MOBILE ? 60 : 56) }; };
-const heartPos = (i) => { const b = heartBox(), gap = STG_ON ? (MOBILE ? 16 : 24) : MOBILE ? 23 : 30; return [b.rx + b.rw / 2 + (i - ((STG_ON ? STG.maxH() : CONFIG.hearts) - 1) / 2) * gap, b.ry + b.rh / 2]; };
+const HMANY = () => STG_ON && STG.fuse && STG.maxH() > 7;
+const heartBox = () => { if (STG_ON) { const n = HMANY() ? 3 : STG.maxH(), rw = n * (MOBILE ? 16 : 24) + (MOBILE ? 10 : 16), rh = MOBILE ? 28 : 34; return { rw, rh, rx: VW - SAFE.r - rw - 12, ry: SAFE.t + (MOBILE ? 60 : 56) }; } const rw = MOBILE ? 80 : 108, rh = MOBILE ? 32 : 44; return { rw, rh, rx: VW - SAFE.r - rw - 12, ry: SAFE.t + (VW < 360 ? 102 : MOBILE ? 60 : 56) }; };
+const heartPos = (i) => { const b = heartBox(), gap = STG_ON ? (MOBILE ? 16 : 24) : MOBILE ? 23 : 30; return [b.rx + b.rw / 2 + (i - ((STG_ON ? (HMANY() ? 3 : STG.maxH()) : CONFIG.hearts) - 1) / 2) * gap, b.ry + b.rh / 2]; };
 function drawHUD() {
   const k = clamp(G.s, 0, END_K), ms = dayMs(k), now = performance.now();
   if (!HUDNUM.ms || now - HUDNUM.at >= CONFIG.numEvery * 1000 || G.phase !== 'play') { HUDNUM.ms = ms; HUDNUM.close = dailyClose(ms); HUDNUM.at = now; }   // 价格按 numEvery 刷新，不再每帧跳
@@ -5341,7 +5345,9 @@ function drawHUD() {
   const { rw, rx, ry } = heartBox();
   const scoreHere = CONFIG.uiScore && !CONFIG.uiCenterHud;
   plate(rx, ry, rw, scoreHere ? 64 : heartBox().rh);
-  const pop = Math.max(0, G.heartPop || 0); for (let i = 0; i < (STG_ON ? STG.maxH() : CONFIG.hearts); i++) { const [hx, hy] = heartPos(i); ornament(hx, hy, i < G.hearts, (i === G.hearts - 1 ? 9 + pop * 8 : 9) * (MOBILE ? 0.8 : 1), i); }
+  const pop = Math.max(0, G.heartPop || 0);
+  if (HMANY()) { const [hx, hy] = heartPos(0); ornament(hx, hy, G.hearts > 0, (9 + pop * 8) * (MOBILE ? 0.8 : 1), Math.max(0, G.hearts - 1)); ctx.save(); ctx.font = `${MOBILE ? 22 : 28}px ${PIX}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = LIGHT ? '#22304a' : '#fff'; ctx.fillText('×' + G.hearts, hx + (MOBILE ? 14 : 20), hy + 1); ctx.restore(); }
+  else for (let i = 0; i < (STG_ON ? STG.maxH() : CONFIG.hearts); i++) { const [hx, hy] = heartPos(i); ornament(hx, hy, i < G.hearts, (i === G.hearts - 1 ? 9 + pop * 8 : 9) * (MOBILE ? 0.8 : 1), i); }
   const fill = clamp((G.bank || 0) / CONFIG.coinsPerHeart, 0, 1);
   if (fill >= 0.5 && G.hearts < CONFIG.hearts) { ctx.fillStyle = `rgba(${P.grid},0.15)`; ctx.fillRect(rx + 14, ry + 38, rw - 28, 3); ctx.fillStyle = '#e0a21b'; ctx.fillRect(rx + 14, ry + 38, (rw - 28) * fill, 3); }
   if (scoreHere) { ctx.textAlign = 'right'; ctx.fillStyle = P.gold; ctx.font = `700 18px ${PIX}`; ctx.fillText(String(G.score), rx + rw - 14, ry + 58);
