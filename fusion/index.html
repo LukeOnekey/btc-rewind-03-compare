@@ -1668,7 +1668,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + 
 const len = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').length;
 const hold = (zh) => Math.max(2, len(zh) / 6);   // seconds a line stays: at most 6 characters a second, timed on the Chinese so both languages play the same
 
-STG.bind = (env) => { E = env; STG.on = true; if (STG.fuse) { const at = (id) => STG.order.find(o => o.id === id); at('gox').to = at('flat').from = '2015-01-14'; at('ftx').to = at('y2023').from = '2023-03-01'; STG.defs.ico.dodge = ['2017-02-01', '2017-09-04']; STG.defs.ftx.dodge = ['2022-11-08', '2023-02-20']; }   /* fusion: the mini-games run over a longer stretch of dates at the old speed */ STG.order.forEach(o => { o.k0 = E.kOf(o.from); o.k1 = o.to === 'today' ? 0 : E.kOf(o.to); o.def = STG.defs[o.use || o.id] || {}; }); STG.order.forEach((_, i) => STG.prefetch(i)); for (const k of Object.keys(window.STG_ART || {})) img(k); buildMap(); };
+STG.bind = (env) => { E = env; STG.on = true; if (STG.fuse) { const at = (id) => STG.order.find(o => o.id === id); at('gox').to = at('flat').from = '2015-01-14'; at('ftx').to = at('y2023').from = '2023-04-10'; STG.defs.ico.dodge = ['2017-02-01', '2017-09-04']; STG.defs.ftx.dodge = ['2022-11-08', '2023-04-01']; }   /* fusion: the mini-games run over a longer stretch of dates at the old speed */ STG.order.forEach(o => { o.k0 = E.kOf(o.from); o.k1 = o.to === 'today' ? 0 : E.kOf(o.to); o.def = STG.defs[o.use || o.id] || {}; }); STG.order.forEach((_, i) => STG.prefetch(i)); for (const k of Object.keys(window.STG_ART || {})) img(k); buildMap(); };
 STG.kStart = () => STG.order[0].k0;
 STG.indexOf = (id) => STG.order.findIndex(o => o.id === id);
 STG.maxH = () => STG.slots.length;
@@ -2203,9 +2203,9 @@ STG.reg('ico', { dodge: [6.2, '2017-09-04'],
   init(S) { S.data.n = 0; S.data.c = 0; },
   update(S, dt) {
     const D = S.data, d = STG.cur.dg, k = z(S), a = S.area; if (D.c < 4 && S.q > 1.4 + D.c * 0.9) { D.c++; S.tail.add('ico'); S.sfx('coin'); }   // the flyers hand you coins, free
-    if (S.q > d[0] - 0.9 && S.q < d[1] - 1.5) { D.n -= dt; while (D.n <= 0) { D.n += (S.mobile ? 0.26 : 0.145) * S.lerp(1.3, 0.8, (S.q - d[0]) / (d[1] - d[0])); const [f, why] = RAIN[Math.floor(Math.random() * RAIN.length)], aim = Math.random() < 0.22, r = 23 * k, vy = S.rand(210, 310) * S.U;
+    if (S.q > d[0] - 0.9 && S.q < d[1] - (STG.fuse ? 0.6 : 1.5)) { D.n -= dt; while (D.n <= 0) { D.n += (S.mobile ? 0.26 : 0.145) * S.lerp(1.3, 0.8, (S.q - d[0]) / (d[1] - d[0])); const [f, why] = RAIN[Math.floor(Math.random() * RAIN.length)], aim = Math.random() < 0.22, r = 23 * k, vy = S.rand(210, 310) * S.U;
       S.mv.push({ x: aim ? S.P.x + S.rand(-30, 120) : S.rand(0, S.W * 1.1), y: a.y0 - 70, vx: -S.rand(30, 90) * S.U, vy, r, why, f, spin: S.rand(-1.6, 1.6), draw: (c, x, y, m) => { c.globalAlpha = S.clamp((y - a.y0 + 70) / 50, 0, 1); S.danger(c, x, y, r); S.spr(c, 'ico/rain', 6, f, x, y, r * 2.5, { rot: m.rot }); } }); } }
-    if (!D.st && S.q > d[1] - 1.5) { D.st = S.age; S.tone(60, 0.5, 'sawtooth', 0.07); S.buzz(60); S.G.shake = 0.5; for (const m of S.mv) { S.burst(m.x, m.y, '#ffd7a0', 8, 170); } S.mv = []; }
+    if (!D.st && S.q > d[1] - (STG.fuse ? 0.6 : 1.5)) { D.st = S.age; S.tone(60, 0.5, 'sawtooth', 0.07); S.buzz(60); S.G.shake = 0.5; for (const m of S.mv) { S.burst(m.x, m.y, '#ffd7a0', 8, 170); } S.mv = []; }
   },
   draw(S, c) { const D = S.data; if (!D.st) return; const t = S.age - D.st, h = Math.min(S.area.h * 0.62, 300) , x = S.mobile ? S.W * 0.66 : S.W * 0.7, y = S.area.y1; c.globalAlpha = S.clamp((2.4 - t) * 2, 0, 1); S.spr(c, 'ico/stamp', 2, t < 0.14 ? 0 : 1, x, t < 0.14 ? S.lerp(-40, y, t / 0.14) : y, h, { foot: true }); },
 });
@@ -2253,7 +2253,7 @@ STG.reg('luna', { floorWhy: '印出来的 LUNA', floor: (S, q) => pile(S, q), in
 const card = (S, name, text, w, h) => (c, x, y) => { if (!S.spr(c, name, 1, 0, x, y, h, { w })) S.box(x - w / 2, y - h / 2, w, h, 8, '#fff', '#e5344a'); const post = name === 'ftx/post', big = !S.mobile && !S.short; const L = _t(text).split('|'); L.forEach((s, i) => S.text(c, s, x + (post ? w * 0.1 : 0), y + (post ? 0 : h * 0.1) + (i - (L.length - 1) / 2) * (big ? 32 : 17) + (big ? 11 : 6), { size: big ? 32 : 16, fill: '#22304a', edge: 'rgba(0,0,0,0)', o: 0 })); };
 STG.reg('ftx', { dodge: [5.6, 12.2],
   init(S) { S.data.n = 0; S.data.i = 0; S.heart(S.L(13.1), 0.7, 'key'); },
-  update(S, dt) { const D = S.data, d = STG.cur.dg, k = z(S), a = S.area; if (S.q < d[0] - 1 || S.q > d[1] - 2) return; D.n -= dt; if (D.n > 0) return; D.n += S.lerp(S.mobile ? 0.6 : 0.48, S.mobile ? 0.44 : 0.36, (S.q - d[0]) / 6); const i = D.i++, aim = i % 3 === 1 ? S.P.y : S.rand(a.y0 + 40, a.y1 - 40), v = S.W * 0.22 + 170 * S.U;
+  update(S, dt) { const D = S.data, d = STG.cur.dg, k = z(S), a = S.area; if (S.q < d[0] - (STG.fuse ? 0.2 : 1) || S.q > d[1] - (STG.fuse ? 0.5 : 2)) return; D.n -= dt; if (D.n > 0) return; D.n += S.lerp(S.mobile ? 0.6 : 0.48, S.mobile ? 0.44 : 0.36, (S.q - d[0]) / 6); const i = D.i++, aim = i % 3 === 1 ? S.P.y : S.rand(a.y0 + 40, a.y1 - 40), v = S.W * 0.22 + 170 * S.U;
     if (i % 4 === 2) { const post = i % 8 === 6, big = !S.mobile && !S.short, w = big ? 220 : 132, h = big ? 112 : 76, y = S.clamp(aim, a.y0 + h / 2, a.y1 - h / 2); S.mv.push({ x: S.W + w / 2, y, vx: -v * 0.8, vy: 0, w: w * 0.92, h: h * 0.88, why: post ? '“资产没问题”' : '提款失败', draw: card(S, post ? 'ftx/post' : 'ftx/popup', post ? '资产|没问题' : '提款|失败', w, h) }); S.tone(post ? 520 : 880, 0.06, 'square', 0.025); }
     else { const r = 24 * k; S.mv.push({ x: S.W + 40, y: aim, vx: -v * S.rand(0.95, 1.25), vy: S.rand(-26, 26) * S.U, r, why: '崩盘的平台币 FTT', draw: (c, x, y) => { S.danger(c, x, y, r); S.spr(c, 'ftx/ftt', 4, S.age * 10, x, y, r * 2.3); } }); } } });
 
