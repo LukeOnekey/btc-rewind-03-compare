@@ -1686,6 +1686,7 @@ function enter(i, retry) {
   const S = STG.S = makeS(o); S.retry = !!retry;
   let talk = 0; const lines = [];
   if (o.npc) { if (o.npc.hist && !retry) lines.push(o.npc.hist); if (o.npc.how && !def.how) lines.push(o.npc.how); }   // def.how: the second line waits for its moment (a second, or a date) instead of following the first
+  if (o.note && !retry) STG.queue.push({ who: o.note[0], text: o.note[1], t: 0, life: hold(o.note[1]), cap: true });   // stretches with no one in them: a narrator line that does not hold the run up
   lines.forEach((l, i) => { const d = hold(l); STG.queue.push({ who: o.npc.who, npc: def.npc, id: o.npc.id, text: l, t: 0, life: d }); talk += lines.length > 1 && i ? 0.6 : d; });   // the second line (what to do) runs over the gentle start
   if (STG.dlg && STG.dlg.cap && talk) talk += STG.dlg.life - STG.dlg.t;   // a halving caption still being read: whoever speaks next waits for it
   S.talk = talk; S.q = 0; S.t = -talk;
@@ -1968,10 +1969,10 @@ function spr(c, name, n, f, x, y, h, o = {}) {   // frame f of n, centred on x, 
 }
 STG.spr = spr;
 // ---------- halvings: the wreath (game.js) holds a whole bitcoin. Fly through and it splits in two, while a caption says what that means ----------
-const HALF = { 1: '第 1 次减半：每挖出一个区块，奖励从 50 枚变成 25 枚。', 2: '第 2 次减半：区块奖励从 25 枚变成 12.5 枚。', 3: '第 3 次减半：区块奖励从 12.5 枚变成 6.25 枚。', 4: '第 4 次减半：区块奖励从 6.25 枚变成 3.125 枚。' };
+const HALF = { 1: '第 1 次减半：每块新币 50 枚砍到 25 枚，更稀缺了！', 2: '第 2 次减半：每块新币 25 枚砍到 12.5 枚，再少一半！', 3: '第 3 次减半：每块新币砍到 6.25 枚，正赶上全球放水！', 4: '第 4 次减半：每块新币砍到 3.125 枚，越挖越稀缺！' };
 const HALF_D = { 1: '2012-11-28', 2: '2016-07-09', 3: '2020-05-11', 4: '2024-04-20' };
 STG.halving = (n) => { const p = E.closeAt(E.kOf(new Date(Date.parse(HALF_D[n]) + 864e5).toISOString().slice(0, 10))), $ = '$' + (p < 100 ? p.toFixed(2) : Math.round(p).toLocaleString('en-US'));
-  STG.queue.push({ who: '比特币减半', text: _t(HALF[n]) + ' ' + _t('当时 1 枚比特币约 {p}。', { p: $ }), raw: true, t: 0, life: 3.8, cap: true }); };   // with the price of the day
+  STG.queue.push({ who: '比特币减半', text: _t(HALF[n]) + ' ' + _t('当时 1 枚约 {p}。', { p: $ }), raw: true, t: 0, life: 3.8, cap: true }); };   // with the price of the day
 STG.split = (x, y) => { STG.halves.push({ x, y, t: 0 }); };
 const halfR = () => clamp((E.CH_BOT - E.CH_TOP) * 0.085, 22, 44);
 STG.drawHalves = (c) => { const r = halfR(); for (const h of STG.halves) for (const s of [-1, 1]) { c.save(); c.globalAlpha = clamp((1.2 - h.t) * 3, 0, 1); c.translate(h.x - h.t * 150 + s * 10 * h.t, h.y + s * (6 + h.t * 70) + h.t * h.t * 60); c.rotate(s * h.t * 0.7); c.beginPath(); c.rect(-r * 1.5, s < 0 ? -r * 1.5 : 0, r * 3, r * 1.5); c.clip(); coin(c, 'btc', 0, 0, r); c.restore(); } };
@@ -2000,6 +2001,7 @@ function ribbon(c, r) {   // the round-number finish tapes. miss: it hangs just 
   c.save(); for (let y = a, i = 0; y < b; y += 14, i++) { c.fillStyle = i % 2 ? '#fff3d6' : '#e5484d'; if (hit) { const d = (STG.P.x - x) * 0.5; c.fillRect(x - 5 + Math.sin(i) * d * 0.3, y + (y < STG.P.y ? -d : d) * 0.6, 10, 12); } else c.fillRect(x - 5, y, 10, 14); } lab(c, r.label, x, a - 10, z); c.restore();
 }
 const lab = (c, s, x, y, z) => { c.textAlign = 'center'; c.font = `${z}px ${E.PIX}`; E.pxText(s, x, y, '#ffd84a', 'rgba(16,18,32,0.94)', 2); };
+STG._wrap = (...a) => wrap(...a);
 function wrap(c, text, max) {   // never splits a word or a number, never starts a line with a full stop
   const tk = text.match(/[A-Za-z0-9$%.,:;!?'’&\-]+\s*[，。？！：；、」）]*|\s+|[^\sA-Za-z0-9$%][，。？！：；、」）]*/g) || [text], L = []; let cur = '';
   for (const t of tk) { if (cur && c.measureText((cur + t).trimEnd()).width > max) { L.push(cur.trimEnd()); cur = t.trimStart(); } else cur += t; } if (cur.trim()) L.push(cur.trimEnd()); return L;
@@ -2042,35 +2044,36 @@ window.STG_ART = {};
    Facts were checked 2026-12-14: do not change a date, amount or ending without checking it again. */
 STG.script([
   { id: 'genesis', from: '2009-01-03', to: '2010-05-10', dur: 9, noHurt: true, npc: { id: 'satoshi', who: '戴兜帽的发帖人', hist: '2009 年，银行又在等救市。我写了一种钱，不归银行管。', how: '点一下往上飞，点一下挖一个块。' } },
-  { id: 'pizza', from: '2010-05-10', to: '2010-08-15', dur: 8, npc: { id: 'coder', who: '饿着肚子的程序员', hist: '2010 年，一万个比特币，换两张披萨。谁送？', how: '热乎的，接住！' } },
-  { id: 'bubble1', from: '2010-08-15', to: '2011-11-15', dur: 12, surge: 32, up: ['2011-04-15', '2011-06-08', 540, 456, 522], npc: { id: 'forum', who: '论坛老用户', late: '中本聪在论坛发完最后一帖，人就不见了。', how: '第一次暴涨来了！快速连点四下，超级跳，追上去！' } },
-  { id: 'y2012', from: '2011-11-15', to: '2012-12-20', dur: 4.5 },
-  { id: 'rally13', from: '2012-12-20', to: '2013-10-27', dur: 8, surge: 43, up: ['2013-02-28', '2013-04-09', 287, 411, 474] },
-  { id: 'hodl', from: '2013-10-27', to: '2014-02-01', dur: 11, up: ['2013-10-28', '2013-11-30', 272, 408, 411], pace: [['2013-11-30', '2013-12-16', 2.6]], ribbons: [{ d: '2013-11-29', label: '$1,000' }], npc: { id: 'hodler', who: '半夜发帖的网友', hist: '2013 年底，比特币第一次破一千美元，全网上头。', how: '两周腰斩！别慌，拿住：I AM HODLING！' } },
-  { id: 'gox', from: '2014-02-01', to: '2014-04-20', dur: 12, npc: { id: 'protester', who: '举牌讨钱的用户', hist: '2014 年，门头沟（Mt.Gox）不让提币了，85 万个比特币没了。', how: '提款门要关了，从缝里钻！' } },
-  { id: 'flat', from: '2014-04-20', to: '2017-01-01', dur: 7.5 },
-  { id: 'ico', from: '2017-01-01', to: '2017-09-20', dur: 16, npc: { id: 'flyer', who: '路边发传单的人', hist: '2017 年，写份白皮书就敢发币，人人都在冲 ICO。', how: '空气币砸下来了！动鼠标或手指，带着人躲。' } },
-  { id: 'top17', from: '2017-09-20', to: '2017-12-20', dur: 6, surge: 44, up: ['2017-11-12', '2017-12-17', 297, 445, 542], ribbons: [{ d: '2017-12-18', label: '$20,000', miss: true }] },
-  { id: 'bear18', from: '2017-12-20', to: '2018-12-17', dur: 10, npc: { id: 'miner', who: '抱着矿机的矿工', hist: '2018 年，币价跌掉八成，矿机论斤卖，ICO 币基本归零。', how: '坡很长，拿稳了。' } },
-  { id: 'y2019', from: '2018-12-17', to: '2020-02-03', dur: 7.5, up: ['2019-04-01', '2019-06-26', 392, 258, 400] },
-  { id: 'c312', from: '2020-02-03', to: '2020-05-25', dur: 11.5, pace: [['2020-02-03', '2020-03-12', 5.4]], npc: { id: 'trader', who: '抱着电脑的交易员', hist: '2020 年 3 月 12 日，比特币两天腰斩，全网爆仓。', how: '砸下来了！左右躲，别跟着一起爆！' } },
-  { id: 'defi', from: '2020-05-25', to: '2020-10-05', dur: 11, npc: { id: 'farmer', who: '戴草帽的农夫', hist: '2020 年 DeFi 之夏，存币就送新币，大家管这叫挖矿种地。', how: '山药、寿司都是币，熟了就收，别等它烂。' } },
-  { id: 'doge', from: '2020-10-05', to: '2021-06-10', dur: 14, surge: 44, ribbons: [{ d: '2020-12-16', label: '$20,000' }], npc: { id: 'shiba', who: '一只柴犬', late: '我本来是个玩笑，2021 年马斯克一喊，我就上天了。', how: '上来！连点四下，带你冲月球！' } },
-  { id: 'nft', from: '2021-06-10', to: '2022-04-28', dur: 12, npc: { id: 'gallery', who: '画廊老板', hist: '2021 年，一张猴子小图片，能卖几百万美元。', how: '接住头像，换张脸，手感也跟着变。' } },
-  { id: 'luna', from: '2022-04-28', to: '2022-06-20', dur: 10, npc: { id: 'operator', who: '印钞机旁的操作员', hist: '2022 年 5 月，UST 脱锚，跌破 1 美元，只能狂印 LUNA 去救。', how: '越印越多，别被埋了！' } },
-  { id: 'y2022', from: '2022-06-20', to: '2022-10-28', dur: 3 },
-  { id: 'ftx', from: '2022-10-28', to: '2022-12-05', dur: 14, npc: { id: 'queuer', who: '排在队尾的用户', hist: '2022 年 11 月，FTX 挪了我们的钱，提不出来了。', how: '弹窗来了！动鼠标或手指，躲开。' } },
-  { id: 'y2023', from: '2022-12-05', to: '2024-01-08', dur: 5 },
-  { id: 'etf', from: '2024-01-08', to: '2024-12-20', dur: 10, surge: 46, ribbons: [{ d: '2024-12-05', label: '$100,000' }], npc: { id: 'banker', who: '穿西装的基金经理', hist: '2024 年，比特币 ETF 过了，华尔街也来上车了。' } },
-  { id: 'meme', from: '2024-12-20', to: '2025-11-05', dur: 15, npc: { id: 'newbie', who: '刚上车的网友', hist: '2025 年，总统都发币了，币安人生几天冲到五亿美元。', how: '杠杆拉满，冲！' } },
-  { id: 'y2026', from: '2025-11-05', to: '2026-11-25', dur: 5 },
+  { id: 'pizza', from: '2010-05-10', to: '2010-08-15', dur: 8, npc: { id: 'coder', who: '饿着肚子的程序员', hist: '2010 年，我花一万个比特币买了两张披萨，它第一次买到真东西！', how: '热乎的，接住！' } },
+  { id: 'bubble1', from: '2010-08-15', to: '2011-11-15', dur: 12, surge: 32, up: ['2011-04-15', '2011-06-08', 540, 456, 522], npc: { id: 'forum', who: '论坛老用户', late: '中本聪隐身后，媒体报道带火全网，币价从不到 1 美元飙到 30！', how: '第一次暴涨来了！快速连点四下，超级跳，追上去！' } },
+  { id: 'y2012', from: '2011-11-15', to: '2012-12-20', dur: 4.5, note: ['2012 年', '人人都说它凉了，极客还在买，币价悄悄爬回十几美元。'] },
+  { id: 'rally13', from: '2012-12-20', to: '2013-10-27', dur: 8, surge: 43, up: ['2013-02-28', '2013-04-09', 287, 411, 474], note: ['2013 年', '塞浦路斯冻结存款，币价冲破 200 美元，交易所一卡就闪崩！'] },
+  { id: 'hodl', from: '2013-10-27', to: '2014-02-01', dur: 11, up: ['2013-10-28', '2013-11-30', 272, 408, 411], pace: [['2013-11-30', '2013-12-16', 2.6]], ribbons: [{ d: '2013-11-29', label: '$1,000' }], npc: { id: 'hodler', who: '半夜发帖的网友', hist: '2013 年底抢疯了，首破一千美元，监管禁令一砸，立马暴跌！', how: '两周腰斩！别慌，拿住：I AM HODLING！' } },
+  { id: 'gox', from: '2014-02-01', to: '2014-04-20', dur: 12, npc: { id: 'protester', who: '举牌讨钱的用户', hist: '2014 年，门头沟丢了 85 万枚比特币，提不出币，币价崩了！', how: '提款门要关了，从缝里钻！' } },
+  { id: 'flat', from: '2014-04-20', to: '2017-01-01', dur: 7.5, note: ['2014–2016 年', '门头沟之后熬了两年熊市，2017 年初才重回一千美元。'] },
+  { id: 'ico', from: '2017-01-01', to: '2017-09-20', dur: 16, npc: { id: 'flyer', who: '路边发传单的人', hist: '2017 年，写份白皮书就能发币众筹，热钱狂冲 ICO，币价炒疯了！', how: '空气币砸下来了！动鼠标或手指，带着人躲。' } },
+  { id: 'top17', from: '2017-09-20', to: '2017-12-20', dur: 6, surge: 44, up: ['2017-11-12', '2017-12-17', 297, 445, 542], ribbons: [{ d: '2017-12-18', label: '$20,000', miss: true }], note: ['2017 年底', '华尔街上线比特币期货，全球散户疯抢，币价飙近 2 万美元！'] },
+  { id: 'bear18', from: '2017-12-20', to: '2018-12-17', dur: 10, npc: { id: 'miner', who: '抱着矿机的矿工', hist: '2018 年 ICO 泡沫破了，币价跌掉八成，矿机不够电费，论斤卖！', how: '坡很长，拿稳了。' } },
+  { id: 'y2019', from: '2018-12-17', to: '2020-02-03', dur: 7.5, up: ['2019-04-01', '2019-06-26', 392, 258, 400], note: ['2019 年', '脸书宣布要发币，市场又热了，币价从三千多美元反弹到一万以上！'] },
+  { id: 'c312', from: '2020-02-03', to: '2020-05-25', dur: 11.5, pace: [['2020-02-03', '2020-03-12', 5.4]], npc: { id: 'trader', who: '抱着电脑的交易员', hist: '2020 年 3 月 12 日，疫情恐慌大抛售，币价两天腰斩，全网爆仓！', how: '砸下来了！左右躲，别跟着一起爆！' } },
+  { id: 'defi', from: '2020-05-25', to: '2020-10-05', dur: 11, npc: { id: 'farmer', who: '戴草帽的农夫', hist: '2020 年 DeFi 之夏：存币“种地”赚高息，热钱涌进来了！', how: '山药、寿司都是币，熟了就收，别等它烂。' } },
+  { id: 'doge', from: '2020-10-05', to: '2021-06-10', dur: 14, surge: 44, ribbons: [{ d: '2020-12-16', label: '$20,000' }], npc: { id: 'shiba', who: '一只柴犬', late: '2021 年特斯拉买币，马斯克狂带货，连我这个玩笑币都上天了！', how: '上来！连点四下，带你冲月球！' } },
+  { id: 'nft', from: '2021-06-10', to: '2022-04-28', dur: 12, npc: { id: 'gallery', who: '画廊老板', hist: '2021 年牛市冲近 7 万美元，一张猴子图能卖上百万！', how: '接住头像，换张脸，手感也跟着变。' } },
+  { id: 'luna', from: '2022-04-28', to: '2022-06-20', dur: 10, npc: { id: 'operator', who: '印钞机旁的操作员', hist: '2022 年 5 月，稳定币 UST 崩了，狂印 LUNA 救场，反把大盘拖垮！', how: '越印越多，别被埋了！' } },
+  { id: 'y2022', from: '2022-06-20', to: '2022-10-28', dur: 3, note: ['2022 年', '多家币圈机构连环爆雷破产，美联储猛加息，币价跌破 2 万美元。'] },
+  { id: 'ftx', from: '2022-10-28', to: '2022-12-05', dur: 14, npc: { id: 'queuer', who: '排在队尾的用户', hist: '2022 年 11 月，FTX 挪用客户的钱破产，提不出币，又崩了！', how: '弹窗来了！动鼠标或手指，躲开。' } },
+  { id: 'y2023', from: '2022-12-05', to: '2024-01-08', dur: 5, note: ['2023 年', '硅谷银行倒闭，贝莱德申请比特币 ETF，币价涨回 4 万美元！'] },
+  { id: 'etf', from: '2024-01-08', to: '2024-12-20', dur: 10, surge: 46, ribbons: [{ d: '2024-12-05', label: '$100,000' }], npc: { id: 'banker', who: '穿西装的基金经理', hist: '2024 年 ETF 获批，华尔街大资金进场，比特币首破 10 万美元！' } },
+  { id: 'meme', from: '2024-12-20', to: '2025-11-05', dur: 15, npc: { id: 'newbie', who: '刚上车的网友', hist: '2025 年，总统发币，币安人生冲上 5 亿美元，比特币破 12 万！', how: '杠杆拉满，冲！' } },
+  { id: 'y2026', from: '2025-11-05', to: '2026-11-25', dur: 5, note: ['2025–2026 年', '2025 年 10 月见顶之后一路阴跌，到 2026 年币价跌掉一半多。'] },
   { id: 'last', from: '2026-11-25', to: 'today', dur: 8.5, pace: [['2026-11-25', '2026-12-03', 2.8]], npc: { id: 'hodler', who: '半夜发帖的网友', how: '三天又跌了 28%。这次什么都别按，拿住！' } },
 ]);
 </script>
 <script>/* English for every line the stages say or print */
 _t.add({
-  '比特币减半': 'Bitcoin halving', '第 1 次减半：每挖出一个区块，奖励从 50 枚变成 25 枚。': '1st halving: the reward for mining a block drops from 50 BTC to 25.', '第 2 次减半：区块奖励从 25 枚变成 12.5 枚。': '2nd halving: the block reward drops from 25 BTC to 12.5.',
-  '第 3 次减半：区块奖励从 12.5 枚变成 6.25 枚。': '3rd halving: the block reward drops from 12.5 BTC to 6.25.', '第 4 次减半：区块奖励从 6.25 枚变成 3.125 枚。': '4th halving: the block reward drops from 6.25 BTC to 3.125.',
+  '2012 年': '2012', '人人都说它凉了，极客还在买，币价悄悄爬回十几美元。': 'Everyone called it dead. Geeks kept buying, and BTC crept back past $10.', '2013 年': '2013', '塞浦路斯冻结存款，币价冲破 200 美元，交易所一卡就闪崩！': 'Cyprus froze bank accounts. BTC shot past $200, then crashed!', '2014–2016 年': '2014–2016', '门头沟之后熬了两年熊市，2017 年初才重回一千美元。': 'After Mt. Gox, two slow years. Early 2017: back at $1,000.', '2017 年底': 'Late 2017', '华尔街上线比特币期货，全球散户疯抢，币价飙近 2 万美元！': 'Wall Street launched BTC futures, retail FOMO exploded, and BTC neared $20K!', '2019 年': '2019', '脸书宣布要发币，市场又热了，币价从三千多美元反弹到一万以上！': 'Facebook announced a coin. BTC rebounded from $3K past $10K!', '2022 年': '2022', '多家币圈机构连环爆雷破产，美联储猛加息，币价跌破 2 万美元。': 'Crypto lenders went bust, the Fed hiked hard. BTC fell under $20K.', '2023 年': '2023', '硅谷银行倒闭，贝莱德申请比特币 ETF，币价涨回 4 万美元！': 'SVB collapsed, BlackRock filed for a BTC ETF. Back past $40K!', '2025–2026 年': '2025–2026', '2025 年 10 月见顶之后一路阴跌，到 2026 年币价跌掉一半多。': 'After the October 2025 top, BTC bled for a year and lost more than half.',
+  '比特币减半': 'Bitcoin halving', '第 1 次减半：每块新币 50 枚砍到 25 枚，更稀缺了！': '1st halving: 50 → 25 new BTC per block. Scarcer!', '第 2 次减半：每块新币 25 枚砍到 12.5 枚，再少一半！': '2nd halving: 25 → 12.5 new BTC per block. Half again!',
+  '第 3 次减半：每块新币砍到 6.25 枚，正赶上全球放水！': '3rd halving: 6.25 BTC per block. Money printers on!', '第 4 次减半：每块新币砍到 3.125 枚，越挖越稀缺！': '4th halving: 3.125 BTC per block. Scarcer!',
   '受伤': 'Hits taken', '{n} 次': '{n}',
   '2013 年腰斩，你没跟住。': 'Bitcoin halved in 2013. You lost the line.', '刚破一千美元，你就掉队了。': 'It had just crossed $1,000. You fell off.', '跌得太快，喷气背包没跟上。': 'It fell faster than your jetpack could.',
   '戴兜帽的发帖人': 'Hooded poster', 
@@ -2082,12 +2085,12 @@ _t.add({
   '抱着矿机的矿工': 'Miner hugging his rig', 
   '抱着电脑的交易员': 'Trader clutching a laptop', '爆掉的仓位': 'a liquidated position',
   '戴草帽的农夫': 'Farmer in a straw hat', 
-  '一只柴犬': 'A shiba', '519 的爆仓单': 'a 5/19 liquidation',
+  '一只柴犬': 'A shiba', '519 闪崩爆仓单': 'May 19 crash liquidation',
   '画廊老板': 'Gallery owner', 
   '印钞机旁的操作员': 'Printer operator', '印出来的 LUNA': 'freshly printed LUNA',
-  '排在队尾的用户': 'Last in the queue', '提款失败': '“Withdrawal failed”', '“资产没问题”': '“Assets are fine”', '提款|失败': 'Withdrawal|failed', '资产|没问题': 'Assets|are fine', '砸过来的 FTT': 'flying FTT',
+  '排在队尾的用户': 'Last in the queue', '提款失败': '“Withdrawal failed”', '“资产没问题”': '“Assets are fine”', '提款|失败': 'Withdrawal|failed', '资产|没问题': 'Assets|are fine', '崩盘的平台币 FTT': 'crashing FTT token',
   '穿西装的基金经理': 'Fund manager in a suit', 
-  '刚上车的网友': 'New to crypto', '2025 年，总统都发币了，币安人生几天冲到五亿美元。': '2025: even a president has a coin. Binance Life hit $500M in days.', '2025 年 10 月 10 日': 'October 10, 2025', 
+  '刚上车的网友': 'New to crypto', '2025 年，总统发币，币安人生冲上 5 亿美元，比特币破 12 万！': '2025: a president’s coin, Binance Life at $500M, BTC over $120K!', '2025 年 10 月 10 日': 'October 10, 2025', 
   '最后一跌的碎块': 'debris from the last drop',
   // fourth pass
   '快速连点 4 下': '4 QUICK TAPS',
@@ -2095,41 +2098,41 @@ _t.add({
   '左右移动鼠标': 'MOVE MOUSE LEFT / RIGHT',
   '2009 年，银行又在等救市。我写了一种钱，不归银行管。': '2009. Banks wait for another bailout. I wrote money no bank controls.',
   '点一下往上飞，点一下挖一个块。': 'Tap to fly up. Each tap mines a block.',
-  '2010 年，一万个比特币，换两张披萨。谁送？': '2010. I’ll pay 10,000 bitcoin for two pizzas. Any takers?',
+  '2010 年，我花一万个比特币买了两张披萨，它第一次买到真东西！': '2010: I paid 10,000 BTC for two pizzas. Its first real purchase!',
   '热乎的，接住！': 'Still hot. Catch!',
-  '中本聪在论坛发完最后一帖，人就不见了。': 'Satoshi made one last forum post, then vanished.',
+  '中本聪隐身后，媒体报道带火全网，币价从不到 1 美元飙到 30！': 'Satoshi vanished, the media caught on, and BTC jumped from under $1 to $30!',
   '第一次暴涨来了！快速连点四下，超级跳，追上去！': 'The first pump! Tap 4 times fast to super jump. Chase it!',
-  '2011 年崩盘的碎块': 'debris from the 2011 crash',
-  '2013 年 4 月崩盘的碎块': 'debris from the April 2013 crash',
-  '2013 年底，比特币第一次破一千美元，全网上头。': 'Late 2013: Bitcoin breaks $1,000 for the first time. Euphoria.',
+  '黑客盗币崩盘碎块': '2011 hack crash debris',
+  '4 月闪崩的碎块': 'April 2013 crash debris',
+  '2013 年底抢疯了，首破一千美元，监管禁令一砸，立马暴跌！': 'Late 2013: BTC broke $1,000, then a crackdown sank it!',
   '两周腰斩！别慌，拿住：I AM HODLING！': 'Cut in half in two weeks! Don’t panic: I AM HODLING!',
-  '2014 年，门头沟（Mt.Gox）不让提币了，85 万个比特币没了。': '2014: Mt. Gox froze withdrawals. 850,000 BTC, gone.',
+  '2014 年，门头沟丢了 85 万枚比特币，提不出币，币价崩了！': '2014: Mt. Gox lost 850,000 BTC and froze withdrawals, crashing the market.',
   '提款门要关了，从缝里钻！': 'The shutters are closing. Fly through the gaps!',
-  '2017 年，写份白皮书就敢发币，人人都在冲 ICO。': '2017: write a white paper, launch a coin. Everyone aped into ICOs.',
+  '2017 年，写份白皮书就能发币众筹，热钱狂冲 ICO，币价炒疯了！': '2017: write a white paper, crowdfund a coin. ICO fever sent prices soaring!',
   '空气币砸下来了！动鼠标或手指，带着人躲。': 'Dead coins incoming! Move the mouse or your finger to dodge.',
-  '2018 年，币价跌掉八成，矿机论斤卖，ICO 币基本归零。': '2018: down over 80%. Miners sold by the kilo. ICO coins near zero.',
+  '2018 年 ICO 泡沫破了，币价跌掉八成，矿机不够电费，论斤卖！': '2018: the ICO bubble popped. BTC fell 80%, and miners sold rigs by the kilo.',
   '坡很长，拿稳了。': 'Long way down. Stay steady.',
   '熊市里掉下来的碎块': 'bear market debris',
   '插针': 'a wick',
-  '2020 年 3 月 12 日，比特币两天腰斩，全网爆仓。': 'March 12, 2020: halved in two days. Everyone got liquidated.',
+  '2020 年 3 月 12 日，疫情恐慌大抛售，币价两天腰斩，全网爆仓！': 'March 12, 2020: COVID panic, a mass sell-off. BTC halved in two days.',
   '砸下来了！左右躲，别跟着一起爆！': 'Here it comes! Steer left and right. Don’t get liquidated!',
-  '2020 年 DeFi 之夏，存币就送新币，大家管这叫挖矿种地。': 'DeFi Summer, 2020: deposit coins, get new coins. We called it farming.',
+  '2020 年 DeFi 之夏：存币“种地”赚高息，热钱涌进来了！': 'DeFi Summer, 2020: deposit coins to “farm” high yields. Money flooded in.',
   '山药、寿司都是币，熟了就收，别等它烂。': 'Yam and sushi were coins too. Harvest before they rot.',
-  '被套走的池子': 'a drained pool',
-  '我本来是个玩笑，2021 年马斯克一喊，我就上天了。': 'I was a joke coin. In 2021, one shout from Elon Musk sent me flying.',
+  '跑路的资金池': 'a rug-pulled pool',
+  '2021 年特斯拉买币，马斯克狂带货，连我这个玩笑币都上天了！': '2021: Tesla bought BTC and Musk hyped me. Even a joke coin flew!',
   '上来！连点四下，带你冲月球！': 'Hop on! Four quick taps, to the moon!',
-  '2021 年，一张猴子小图片，能卖几百万美元。': '2021: one ape JPEG could sell for millions.',
+  '2021 年牛市冲近 7 万美元，一张猴子图能卖上百万！': '2021: BTC neared $70K, and ape JPEGs sold for millions!',
   '接住头像，换张脸，手感也跟着变。': 'Grab one: new face, new way to fly.',
-  '2022 年 5 月，UST 脱锚，跌破 1 美元，只能狂印 LUNA 去救。': 'May 2022: UST lost its $1 peg. To save it, they printed endless LUNA.',
+  '2022 年 5 月，稳定币 UST 崩了，狂印 LUNA 救场，反把大盘拖垮！': 'May 2022: UST broke its peg. Printing LUNA to save it sank the market.',
   '越印越多，别被埋了！': 'The pile is rising. Don’t get buried!',
-  '2022 年 11 月，FTX 挪了我们的钱，提不出来了。': 'Nov 2022: FTX used our money. Now we can’t withdraw it.',
+  '2022 年 11 月，FTX 挪用客户的钱破产，提不出币，又崩了！': 'Nov 2022: FTX misused customer funds and went bust. Another crash!',
   '弹窗来了！动鼠标或手指，躲开。': 'Pop-ups! Move the mouse or your finger to dodge.',
-  '2024 年，比特币 ETF 过了，华尔街也来上车了。': '2024: Bitcoin ETFs approved. Wall Street is on board.',
+  '2024 年 ETF 获批，华尔街大资金进场，比特币首破 10 万美元！': '2024: ETFs approved. Wall Street poured in. BTC passed $100K!',
   '杠杆拉满，冲！': 'Max leverage. Send it!',
   '别人爆掉的仓位': 'someone else’s liquidation',
-  '一天，190 亿美元的仓位爆没了。': '$19 billion in positions, liquidated in a day.',
+  '关税消息突然砸盘，高杠杆踩踏，一天爆掉 190 亿美元！': 'A sudden tariff shock hit max leverage. $19B liquidated in a single day!',
   '三天又跌了 28%。这次什么都别按，拿住！': 'Down 28% in three days. This time touch nothing. Hold!',
-  '手一抖，卖在了最低点': 'shaky hands: sold the bottom', '别按': 'DON’T TAP', '当时 1 枚比特币约 {p}。': 'One bitcoin was about {p} then.', '冲上 1,000 美元！': '$1,000, HERE WE GO!', '一个月涨到五倍，连点别停': 'Up 5x in a month. Keep tapping', '直奔 2 万美元！': 'STRAIGHT TO $20,000!', '一个月涨两倍，连点别停': 'Tripled in a month. Keep tapping', '+1 命': '+1 LIFE', '满了': 'FULL', '烂了 -1': 'ROTTEN -1',
+  '手一抖，卖在了最低点': 'shaky hands: sold the bottom', '别按': 'DON’T TAP', '当时 1 枚约 {p}。': '1 BTC was about {p}.', '冲上 1,000 美元！': '$1,000, HERE WE GO!', '一个月涨到五倍，连点别停': 'Up 5x in a month. Keep tapping', '直奔 2 万美元！': 'STRAIGHT TO $20,000!', '一个月涨两倍，连点别停': 'Tripled in a month. Keep tapping', '+1 命': '+1 LIFE', '满了': 'FULL', '烂了 -1': 'ROTTEN -1',
 });
 </script>
 <script>/* What floats in the lane, stage by stage. The way to play never changes: tap to fly. Three market moods change what your hands do: a surge wants the super jump, a crash turns the lane into a shaft you fall down (def.fall), and ICO / FTX open the lane for a few seconds of dodging (def.dodge).
@@ -2158,13 +2161,13 @@ STG.reg('pizza', { init(S) { S.heart(5, 0.7, 'pizza'); S.heart(6.4, 0.3, 'pizza'
 // autumn 2010: the first surge. The world stops until the player has tried the super jump. In December the man who wrote it all signs off for good: his account goes dark as we pass
 STG.reg('bubble1', { how: '2011-04-13', stop: 'super', init(S) { const q0 = S.qd('2010-12-13'); S.data.q0 = q0; S.put({ q: q0 + 1, f: 0.2, draw: (c, x, y) => { const on = S.q < q0 + 0.3, k = z(S) * 1.15; c.translate(x, y); c.scale(k, k);
   S.box(-27, -30, 54, 60, 8, on ? '#22304a' : '#15161f', on ? '#7cf0b0' : '#4b5066'); px(c, on ? '#46597d' : '#262836', -16, -22, 32, 32); px(c, '#0c0d16', -10, -14, 20, 20); if (on) { px(c, '#7cf0b0', -6, -6, 4, 5); px(c, '#7cf0b0', 3, -6, 4, 5); } px(c, on ? '#46597d' : '#262836', -20, 10, 40, 14); px(c, on ? '#4fe08f' : '#5a5d70', 14, 18, 8, 8); } });
-  const q1 = S.qd('2011-06-20'); wreck(S, [[q1, 0.86]], '2011 年崩盘的碎块'); },
+  const q1 = S.qd('2011-06-20'); wreck(S, [[q1, 0.86]], '黑客盗币崩盘碎块'); },
   update(S) { if (!S.data.said && S.q > S.data.q0 - 1.2) { S.data.said = 1; S.say(S.o.npc.who, S.o.npc.late); } } });
 
 // crashes: pieces of the chart break off and hang near the lines
 const rubble = (S, i, r) => (c, x, y, m) => { S.danger(c, x, y, r); S.spr(c, 'hodl/debris', 4, i % 4, x, y, r * 3, { rot: m && m.rot || Math.sin(S.age * 2 + i) * 0.3 }); };
 function wreck(S, list, why) { list.forEach(([q, f], i) => S.put({ q, f: floatY(f, 0.02, 2, i), r: 24 * z(S), why, draw: rubble(S, i, 24 * z(S)) })); }
-STG.reg('rally13', { init(S) { const q = S.qd('2013-04-12'); wreck(S, [[q, 0.84]], '2013 年 4 月崩盘的碎块'); } });
+STG.reg('rally13', { init(S) { const q = S.qd('2013-04-12'); wreck(S, [[q, 0.84]], '4 月闪崩的碎块'); } });
 
 // December 2013: over $1,000, then more than half gone in two weeks. The lane follows the real closes straight down and you fall with it
 STG.reg('hodl', { fall: ['2013-12-05', '2013-12-16', '2013-12-19'], how: 1, stop: 'steer', update(S, dt) { STG.plunge(S, dt, { make: (i) => ({ why: '腰斩的碎块', draw: rubble(S, i, 23 * z(S)) }), gap: 190, step: 400 }); } });
@@ -2206,13 +2209,13 @@ STG.reg('c312', { fall: ['2020-03-07', '2020-03-12', '2020-03-13'], how: 1, stop
 
 // DeFi summer: gather yam and sushi; the yam rots within days (August 2020); the unicorn hands out a heart (Uniswap's airdrop, 17 September)
 STG.reg('defi', { init(S) {
-  S.heart(5.2, 0.3, 'yam', () => { S.data.yam = 1; S.tail.add('yam'); }); S.heart(7.3, 0.71, 'sushi', () => S.tail.add('sushi')); wreck(S, [[6.3, 0.8], [8.6, 0.2]], '被套走的池子');
+  S.heart(5.2, 0.3, 'yam', () => { S.data.yam = 1; S.tail.add('yam'); }); S.heart(7.3, 0.71, 'sushi', () => S.tail.add('sushi')); wreck(S, [[6.3, 0.8], [8.6, 0.2]], '跑路的资金池');
   S.heart(10, (t) => 0.5 + Math.sin(t * 2.4) * 0.26, 'uni', () => S.tail.add('uni'));
 }, update(S) { if (!S.data.rot && S.q > 8.9) { S.data.rot = 1; S.tail.crush('yam'); if (S.data.yam) STG.rot('yam'); } } });
 
 // 2021: the dog flies along: one super jump after another, up to $60,000; then 19 May, straight down with the dog holding on
 STG.reg('doge', { fall: ['2021-05-10', '2021-05-12', '2021-05-20'], how: 0.6, init(S) { S.heart(6, 0.7, 'doge', () => { S.tail.add('doge'); S.tail.add('doge'); }); },
-  update(S, dt) { if (!S.data.said && S.q > 5) { S.data.said = 1; S.say(S.o.npc.who, S.o.npc.late); } STG.plunge(S, dt, { make: (i) => ({ why: '519 的爆仓单', draw: rubble(S, i, 23 * z(S)) }), gap: 205, step: 430 }); },
+  update(S, dt) { if (!S.data.said && S.q > 5) { S.data.said = 1; S.say(S.o.npc.who, S.o.npc.late); } STG.plunge(S, dt, { make: (i) => ({ why: '519 闪崩爆仓单', draw: rubble(S, i, 23 * z(S)) }), gap: 205, step: 430 }); },
   draw(S, c) { const D = S.data, k = z(S), p = S.clamp((S.q - 0.5) / 1, 0, 1) - S.clamp((S.u - 0.95) / 0.05, 0, 1), tx = S.P.x - 64 * k, ty = S.P.y + 34 * k; if (p <= 0) return; D.x = S.lerp(-80, tx, p); D.y = D.y == null ? ty : D.y + (ty - D.y) * 0.12; const up = S.P.vy < -120; S.spr(c, 'doge/mount', 8, S.G.inv > 0.9 ? 6 : up ? 4 + Math.floor(S.age * 8) % 2 : Math.floor(S.age * 10) % 4, D.x, D.y + Math.sin(S.age * 4) * 3, 96 * k); } });
 
 // 2021: faces for sale; take one and you wear it
@@ -2236,7 +2239,7 @@ STG.reg('ftx', { dodge: [5.6, 12.2],
   init(S) { S.data.n = 0; S.data.i = 0; S.heart(13.1, 0.7, 'key'); },
   update(S, dt) { const D = S.data, d = STG.cur.dg, k = z(S), a = S.area; if (S.q < d[0] - 1 || S.q > d[1] - 2) return; D.n -= dt; if (D.n > 0) return; D.n += S.lerp(S.mobile ? 0.6 : 0.48, S.mobile ? 0.44 : 0.36, (S.q - d[0]) / 6); const i = D.i++, aim = i % 3 === 1 ? S.P.y : S.rand(a.y0 + 40, a.y1 - 40), v = S.W * 0.22 + 170 * S.U;
     if (i % 4 === 2) { const post = i % 8 === 6, big = !S.mobile && !S.short, w = big ? 220 : 132, h = big ? 112 : 76, y = S.clamp(aim, a.y0 + h / 2, a.y1 - h / 2); S.mv.push({ x: S.W + w / 2, y, vx: -v * 0.8, vy: 0, w: w * 0.92, h: h * 0.88, why: post ? '“资产没问题”' : '提款失败', draw: card(S, post ? 'ftx/post' : 'ftx/popup', post ? '资产|没问题' : '提款|失败', w, h) }); S.tone(post ? 520 : 880, 0.06, 'square', 0.025); }
-    else { const r = 24 * k; S.mv.push({ x: S.W + 40, y: aim, vx: -v * S.rand(0.95, 1.25), vy: S.rand(-26, 26) * S.U, r, why: '砸过来的 FTT', draw: (c, x, y) => { S.danger(c, x, y, r); S.spr(c, 'ftx/ftt', 4, S.age * 10, x, y, r * 2.3); } }); } } });
+    else { const r = 24 * k; S.mv.push({ x: S.W + 40, y: aim, vx: -v * S.rand(0.95, 1.25), vy: S.rand(-26, 26) * S.U, r, why: '崩盘的平台币 FTT', draw: (c, x, y) => { S.danger(c, x, y, r); S.spr(c, 'ftx/ftt', 4, S.age * 10, x, y, r * 2.3); } }); } } });
 
 // 2024: tail wind and nothing in the way, only the climb to $100,000; a frog and a dog in a knit hat fly along
 STG.reg('etf', { update(S, dt) { if (Math.random() < dt * 22) S.part({ x: -10, y: S.rand(S.area.y0, S.area.y1), vx: S.rand(700, 1000) * S.U, vy: 0, life: 1.6, r: 2, color: 'rgba(255,255,255,0.6)' }); },
@@ -2246,7 +2249,7 @@ STG.reg('etf', { update(S, dt) { if (Math.random() < dt * 22) S.part({ x: -10, y
 STG.reg('meme', { auto: (S) => S.data.t0 != null && S.age - S.data.t0 < 2.9,
   init(S) { const D = S.data; D.v = 100; D.show = 100; D.n = S.G.flaps || 0; D.qb = S.qd('2025-10-10'); const up = (k) => () => { D.v *= 4; S.tail.add(k); }; S.heart(5, 0.71, 'prez', up('prez')); wick(S, S.qd('2025-04-07'), 0.62); wreck(S, [[7.6, 0.2], [9, 0.8]], '别人爆掉的仓位'); S.heart(Math.min(D.qb - 1.1, 11.2), 0.3, 'bnl', up('bnl')); },
   update(S, dt) { const D = S.data; if (D.t0 == null) { const n = S.G.flaps || 0; if (S.q > 4.2 && n > D.n) D.v *= 1.13 ** (n - D.n); D.n = n; D.show += (D.v - D.show) * Math.min(1, dt * 5); if (S.q >= D.qb) { D.t0 = S.age; S.mute(2.6); S.buzz(120); S.dark = 1; } }
-    else { const t = S.age - D.t0; S.dark = t < 2.2 ? 1 : S.clamp(1 - (t - 2.2) / 0.7, 0, 1); D.show = t < 0.9 ? D.show * Math.exp(-dt * 7) : 0; if (t > 2.3 && !D.said) { D.said = 1; S.tail.size('prez', 0.45); S.tail.size('bnl', 0.6); STG.queue.push({ who: '2025 年 10 月 10 日', text: '一天，190 亿美元的仓位爆没了。', t: 0, life: 3 }); } } },
+    else { const t = S.age - D.t0; S.dark = t < 2.2 ? 1 : S.clamp(1 - (t - 2.2) / 0.7, 0, 1); D.show = t < 0.9 ? D.show * Math.exp(-dt * 7) : 0; if (t > 2.3 && !D.said) { D.said = 1; S.tail.size('prez', 0.45); S.tail.size('bnl', 0.6); STG.queue.push({ who: '2025 年 10 月 10 日', text: '关税消息突然砸盘，高杠杆踩踏，一天爆掉 190 亿美元！', t: 0, life: 3 }); } } },
   over(S, c) { const D = S.data, k = z(S), t = D.t0 == null ? -1 : S.age - D.t0; if (S.q < 4.2 || t > 2.9) return; const x = S.P.x, y = S.P.y - 46 * k; if (t >= 0 && t < 0.7) S.spr(c, 'meme/boom', 4, Math.min(3, Math.floor(t * 8)), x, y - 34, 96 * k); S.text(c, '$' + Math.round(D.show).toLocaleString('en-US'), x, y - 6, { size: 32, fill: t >= 0 ? '#ff5b6e' : '#8ff0c0' }); } });
 
 // the last weeks: 3 days, down 28%, and then home. Nothing to dodge this time: hands off, hold. Every tap on the way down is a sale
