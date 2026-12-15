@@ -1697,7 +1697,7 @@ const hold = (zh) => Math.max(2, len(zh) / 6);   // seconds a line stays: at mos
 
 const FUSE_COPY = {"genesis": {"hist": "2009 年，我写了一种不归银行管的钱。", "how": "点一下往上飞。"}, "pizza": {"hist": "2010 年，一万个比特币换了两张披萨。", "how": null}, "bubble1": {"how": "第一次暴涨！连点四下超级跳，追上去！", "late": null}, "y2012": {"note": "人人都说它凉了，极客还在买。"}, "rally13": {"note": "塞浦路斯冻结存款，币价冲上 200 美元！"}, "hodl": {"hist": "首破一千美元，监管禁令一砸就腰斩！", "how": null}, "gox": {"hist": "门头沟丢了 85 万枚币，提不出来了！", "how": "提款门要关了，从缝里钻！"}, "flat": {"note": "熊市熬了两年，2017 年初才回到一千美元。"}, "ico": {"hist": "2017 年，写份白皮书就能发币圈钱。", "how": "归零币砸下来了！动鼠标或手指躲。"}, "top17": {"note": null}, "bear18": {"hist": "2018 年泡沫破了，币价跌掉八成。", "how": null}, "y2019": {"note": "脸书要发币，币价反弹到一万。"}, "c312": {"hist": "疫情恐慌，两天腰斩，全网爆仓！", "how": null}, "defi": {"hist": "DeFi 之夏，存币“种地”赚高息。", "how": null}, "doge": {"hist": "特斯拉买币，马斯克带货，狗也上天了！", "how": null, "late": null}, "nft": {"hist": "牛市冲近 7 万，猴子图卖上百万！", "how": "接住头像，换张脸。"}, "luna": {"hist": "UST 崩了，狂印 LUNA，反把大盘拖垮！", "how": null}, "y2022": {"note": null}, "ftx": {"hist": "Celsius、FTX 接连暴雷，提不出币了！", "how": null}, "y2023": {"note": "贝莱德申请比特币 ETF，华尔街要来了。"}, "etf": {"hist": "ETF 获批，华尔街进场，首破 10 万！"}, "meme": {"hist": "总统发币，比特币冲破 12 万！", "how": null}, "y2026": {"note": "10 月见顶，之后一路跌掉一半多。"}, "last": {"how": "三天又跌了 28%，拿住！"}};   // fusion: one short line a stage, each tutorial only the first time (null = cut)
 STG.applyCopy = (C) => { for (const o of STG.order) { const c = C[o.id]; if (!c) continue; if ('note' in c) o.note = c.note ? [o.note ? o.note[0] : '', c.note] : null; if (o.npc) for (const f of ['hist', 'how', 'late']) if (f in c) o.npc[f] = c[f]; } };
-STG.bind = (env) => { E = env; STG.on = true; if (STG.fuse) { STG.applyCopy(FUSE_COPY); const at = (id) => STG.order.find(o => o.id === id); at('gox').to = at('flat').from = '2015-01-14'; at('y2022').to = at('ftx').from = '2022-06-27'; at('ftx').to = at('y2023').from = '2023-07-01'; STG.defs.ico.dodge = ['2017-02-01', '2017-09-04']; STG.defs.ftx.dodge = ['2022-07-04', '2023-06-20']; }   /* fusion: the mini-games run over a longer stretch of dates at the old speed */ STG.order.forEach(o => { o.k0 = E.kOf(o.from); o.k1 = o.to === 'today' ? 0 : E.kOf(o.to); o.def = STG.defs[o.use || o.id] || {}; }); STG.order.forEach((_, i) => STG.prefetch(i)); for (const k of Object.keys(window.STG_ART || {})) img(k); buildMap(); };
+STG.bind = (env) => { E = env; STG.on = true; if (STG.fuse) { STG.applyCopy(FUSE_COPY); const at = (id) => STG.order.find(o => o.id === id); at('gox').to = at('flat').from = '2015-01-14'; at('y2022').to = at('ftx').from = '2022-06-27'; at('ftx').to = at('y2023').from = '2023-07-01'; STG.defs.ico.dodge = ['2017-02-01', '2017-09-04']; STG.defs.ftx.dodge = ['2022-07-04', '2023-06-20']; const ED = STG.edit = (() => { try { return JSON.parse(localStorage.getItem('fusionEdit') || '{}') || {}; } catch (e) { return {}; } })(); ED.st = ED.st || {}; ED.ob = ED.ob || {}; STG.order.forEach((o, i) => { const e = ED.st[o.id]; if (!e) return; if (e.from && i) { o.from = e.from; STG.order[i - 1].to = e.from; } if (e.to && i < STG.order.length - 1) { o.to = e.to; STG.order[i + 1].from = e.to; } if (e.dodge && STG.defs[o.use || o.id]) STG.defs[o.use || o.id].dodge = e.dodge; }); STG.applyCopy(ED.st); }   /* fusion: the mini-games run over a longer stretch of dates at the old speed */ STG.order.forEach(o => { o.k0 = E.kOf(o.from); o.k1 = o.to === 'today' ? 0 : E.kOf(o.to); o.def = STG.defs[o.use || o.id] || {}; }); STG.order.forEach((_, i) => STG.prefetch(i)); for (const k of Object.keys(window.STG_ART || {})) img(k); buildMap(); };
 STG.kStart = () => STG.order[0].k0;
 STG.indexOf = (id) => STG.order.findIndex(o => o.id === id);
 STG.maxH = () => STG.slots.length;
@@ -1709,6 +1709,11 @@ STG.begin = (i, retry) => {   // a new run (i = 0) or "from this stage" after a 
   else if (STG.snap && STG.snap.i === i) { STG.tail = STG.snap.tail.map(t => ({ ...t })); STG.slots = [...STG.snap.slots]; }   // what was won or lost inside this stage is played again, not kept
   E.G.hearts = STG.slots.length; STG.stop = null; STG.P = { x: E.PX, y: E.yOf(E.G.pL), vx: 0, vy: 0 }; STG.queue = []; STG.dlg = null; STG.halves = []; STG.ox = 0; STG.held = false; STG.grace = 0; STG.quake = STG.slowT = STG.thrust = 0; STG.trail = []; STG.floats = []; enter(i, retry);
 };
+STG.editObs = (S) => { S.obs.forEach((b, j) => { b._j = j; }); const e = STG.fuse && STG.edit && STG.edit.ob[S.id]; if (!e) return;
+  const setF = (b, f) => { if (b.gate) b.c = f; else b.f = b.get ? (t) => f + Math.sin(t * 2.6 + b.q) * 0.07 : f; };
+  for (const j in e.mv || {}) { const b = S.obs[j], m = e.mv[j]; if (!b) continue; if (m.d) b.q = S.qd(m.d); if (m.f != null) setF(b, m.f); }
+  if (e.del && e.del.length) for (let x = S.obs.length - 1; x >= 0; x--) if (e.del.includes(S.obs[x]._j)) S.obs.splice(x, 1);
+  (e.add || []).forEach((a, i) => { const n = S.obs.length; if (STG.mk && STG.mk[a.t]) STG.mk[a.t](S, S.qd(a.d), a.f, i); for (let x = n; x < S.obs.length; x++) S.obs[x]._a = i; }); };
 function enter(i, retry) {
   const o = STG.order[i]; STG.i = i; STG.cur = o; const def = o.def, G = E.G; STG.prefetch(i); STG.prefetch(i + 1); STG.prefetch(i + 2);
   if (!retry) STG.snap = { i, tail: STG.tail.map(t => ({ ...t })), slots: [...STG.slots] };
@@ -1721,6 +1726,7 @@ function enter(i, retry) {
   S.talk = talk; S.q = 0; S.t = -talk;
   if (def.how && o.npc && o.npc.how) S.howQ = o.fw && def.how === 1 ? o.dg[0] : typeof def.how === 'string' ? S.qd(def.how) : def.how;
   if (def.init) def.init(S);
+  STG.editObs(S);
 }
 function next() {
   const o = STG.cur; if (o.def.exit) o.def.exit(STG.S);
@@ -2299,6 +2305,8 @@ STG.reg('meme', { auto: (S) => S.data.t0 != null && S.age - S.data.t0 < (STG.fus
 
 // the last weeks: 3 days, down 28%, and then home. Nothing to dodge this time: hands off, hold. Every tap on the way down is a sale
 STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold: '手一抖，卖在了最低点' });
+STG.mk = { door: (S, q, c) => { let sh = null; S.gate({ q, w: 54 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '关上的提款门', draw: shutters(S), pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); },
+  wick: (S, q, c) => wick(S, q, c), rock: (S, q, f, i) => S.put({ q, f, r: 24 * z(S), why: '障碍', draw: rubble(S, i, 24 * z(S)) }), heart: (S, q, f) => S.heart(q, f, 'red') };   // map editor: things it can add
 })();
 </script>
 <script>window.STG_ART={"c312/floor": "stg/c312/floor.webp", "defi/chef": "stg/defi/chef.webp", "defi/sushi": "stg/defi/sushi.webp", "defi/unicorn": "stg/defi/unicorn.webp", "defi/yam": "stg/defi/yam.webp", "doge/mount": "stg/doge/mount.webp", "doge/needle": "stg/doge/needle.webp", "etf/friends": "stg/etf/friends.webp", "ftx/ftt": "stg/ftx/ftt.webp", "ftx/key": "stg/ftx/key.webp", "ftx/popup": "stg/ftx/popup.webp", "ftx/post": "stg/ftx/post.webp", "genesis/block": "stg/genesis/block.webp", "genesis/monitor": "stg/genesis/monitor.webp", "genesis/post": "stg/genesis/post.webp", "gox/lamp": "stg/gox/lamp.webp", "gox/shutter": "stg/gox/shutter.webp", "hodl/debris": "stg/hodl/debris.webp", "ico/rain": "stg/ico/rain.webp", "ico/stamp": "stg/ico/stamp.webp", "luna/coins": "stg/luna/coins.webp", "luna/platform": "stg/luna/platform.webp", "luna/printer": "stg/luna/printer.webp", "meme/boom": "stg/meme/boom.webp", "meme/life": "stg/meme/life.webp", "meme/prez": "stg/meme/prez.webp", "nft/frames": "stg/nft/frames.webp", "nft/heads": "stg/nft/heads.webp", "npc/banker": "stg/npc/banker.webp", "npc/coder": "stg/npc/coder.webp", "npc/farmer": "stg/npc/farmer.webp", "npc/flyer": "stg/npc/flyer.webp", "npc/forum": "stg/npc/forum.webp", "npc/gallery": "stg/npc/gallery.webp", "npc/hodler": "stg/npc/hodler.webp", "npc/miner": "stg/npc/miner.webp", "npc/newbie": "stg/npc/newbie.webp", "npc/operator": "stg/npc/operator.webp", "npc/protester": "stg/npc/protester.webp", "npc/queuer": "stg/npc/queuer.webp", "npc/satoshi": "stg/npc/satoshi.webp", "npc/shiba": "stg/npc/shiba.webp", "npc/trader": "stg/npc/trader.webp", "pizza/bag": "stg/pizza/bag.webp", "pizza/pizza": "stg/pizza/pizza.webp", "tail": "stg/tail.webp"};</script>
@@ -5833,7 +5841,7 @@ if (DEV.on && STG_ON) setTimeout(() => {
     <label>NPC 说话时 ${rng('dvSlow', 0.2, 1, 0.05)} <b id="dvSlowV"></b></label>
     <label title="旧版 0.96，Luke 新版 0.92（2018 年中以前再宽 12%）">航道宽度 ${rng('dvRoom', 0.6, 1.5, 0.01)} <b id="dvRoomV"></b></label>
     <label><input id="dvGod" type="checkbox"> 无敌</label>
-    <button id="dvGo">从选中处飞</button><button id="dvExp">导出速度</button><button id="dvRst">全部重置</button><button id="dvHide">收起</button>
+    <button id="dvGo">从选中处飞</button><button onclick="location.search='?edit&lang=zh'">地图编辑器</button><button id="dvExp">导出速度</button><button id="dvRst">全部重置</button><button id="dvHide">收起</button>
     <span id="dvNow" style="color:#9aa6c4"></span></div>
     <canvas id="dvBar" style="position:static;inset:auto;display:block;width:100%;height:52px;margin-top:6px;cursor:pointer;touch-action:none;border-radius:6px"></canvas>`;
   document.body.appendChild(box);
@@ -6054,7 +6062,7 @@ if (STG_ON) STG.bind({ MOVES, closeAt: dayClose, MRES, get CH() { return CH_BOT 
   get VW() { return VW; }, get VH() { return VH; }, get PX() { return PX; }, get R() { return R; }, get PHYS() { return PHYS; }, get MOBILE() { return MOBILE; }, get SHORT() { return SHORT; }, get CH_TOP() { return CH_TOP; }, get CH_BOT() { return CH_BOT; }, get VOL_BOT() { return VOL_BOT; } });
 requestAnimationFrame(frame);
 window.__G = G;
-if (BOT || Q.has('sim')) {
+if (BOT || Q.has('sim') || Q.has('edit')) { window.__dayMs = dayMs;
   window.__kOfMs = kOfMs; window.__lane = lane; window.__geo = () => ({ fudY, fudW, xOf, yOf, R, HIT, PX, ppl: ppl() }); window.__step = (n, dt = 1 / 60) => { for (let i = 0; i < n && G.phase === 'play'; i++) update(dt); };   // test harness: corridor at k, and stepping without rendering
   window.__sim = (secs) => { for (let i = 0; i < secs * 60 && G.phase === 'play'; i++) update(1 / 60); render(); return { s: +G.s.toFixed(1), date: dateAt(G.s), hearts: G.hearts, laneHits: G.laneHits, fudHits: G.fudHits, score: G.score, coins: G.coins, gates: G.gates, phase: G.phase }; };
   window.__cfg = CONFIG; window.__MOVES = MOVES; window.__cOf = cOf; window.__kC = kC; window.__TAGK = () => TAGK; window.__dc = dailyClose; window.__tv = targetV; window.__W = W; window.__CHH = () => CH_BOT - CH_TOP; window.__start = start; window.__renderNow = () => render();
@@ -6065,6 +6073,129 @@ if (BOT || Q.has('sim')) {
   window.__probe = () => { const h = hazards(0); return { s: G.s, P: h.P, up: h.up, lo: h.lo, hold: G.newsHold > 0 ? (G.newsHold > 0.18 ? 2 : 1) : 0, obs: h.obs.map(o => [o[0], o[1], o[2].npc ? '喊单哥' : o[2].txt || o[2].why || (o[2].from != null ? '插针' : '碎片')]), L: G.pL }; }; window.__clearCut = () => WAY.cut; window.__WAY = WAY; window.__phys = () => ({ PHYS, R, flap: CONFIG.flap, g: CONFIG.gravity, vd: CONFIG.vyDown, cd: CONFIG.flapCooldown, superMul: CONFIG.superMul, superGap: CONFIG.superGap, superTaps: CONFIG.superTaps }); window.__dateAt = dateAt;
   if (Q.has('auto')) start();
 }
+})();
+</script>
+<script>/* fusion map editor: ?edit. Whole run left to right; drag doors / wicks / hazards / hearts, change stage dates and lines, then fly that stage. Edits live in localStorage 'fusionEdit' */
+(() => {
+if (!new URLSearchParams(location.search).has('edit')) return;
+const KEY = 'fusionEdit', load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+let ED = load(); ED.st = ED.st || {}; ED.ob = ED.ob || {};
+const save = () => { localStorage.setItem(KEY, JSON.stringify(ED)); STG.edit = ED; };
+const PXW = 24, RATE = 8.2, iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+const css = `#ed,#ed *{font-family:-apple-system,"PingFang SC",sans-serif!important;image-rendering:auto}#ed{position:fixed;inset:0;overflow:hidden;z-index:2147483000;letter-spacing:0;background:#0f1220;color:#dfe5f7;font:13px -apple-system,"PingFang SC",sans-serif;display:flex;flex-direction:column}
+#ed .ed-bar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#171b2e;border-bottom:1px solid #2a3150;flex-wrap:wrap}
+#ed button{background:#26304f;color:#e6ebff;border:1px solid #3a4570;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}
+#ed button:hover{background:#33406a}#ed button.ed-pri{background:#2f6fff;border-color:#2f6fff}
+#ed .ed-main{flex:1;display:flex;min-height:0}#ed .ed-map{flex:1;min-width:0;overflow:auto;position:relative}#ed canvas{position:static!important;display:block!important;inset:auto!important;transform:none!important;max-width:none!important;max-height:none!important;cursor:pointer}
+#ed .ed-side{width:340px;overflow:auto;background:#151a2c;border-left:1px solid #2a3150;padding:12px}
+#ed .ed-side h3{margin:4px 0 8px;font-size:16px}#ed .ed-side label{display:block;margin:10px 0 4px;color:#9aa6cc}
+#ed .ed-side input,#ed .ed-side textarea{width:100%;box-sizing:border-box;background:#0f1324;color:#e6ebff;border:1px solid #33406a;border-radius:6px;padding:6px;font:inherit}
+#ed .ed-side textarea{height:52px;resize:vertical}#ed .ed-row{display:flex;gap:6px;align-items:center;margin:4px 0}
+#ed .ed-ob{display:flex;justify-content:space-between;align-items:center;padding:5px 6px;border-radius:6px;background:#1b2140;margin:4px 0;cursor:pointer}
+#ed .ed-ob.ed-sel{outline:2px solid #ffd27a}#ed .ed-hint{color:#8f9bbf;font-size:12px;line-height:1.6}#ed .ed-n{color:#7ff0b4}`;
+const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+const root = document.createElement('div'); root.id = 'ed';
+root.innerHTML = `<div class="ed-bar"><b style="font-size:15px">地图编辑器</b><span class="ed-hint">拖动物件改日期和高度 · 点关卡改日期和文案 · 改动自动保存在本机</span><span style="flex:1"></span>
+缩放 <input id="edZ" type="range" min="0.08" max="0.6" step="0.01" style="width:120px"><button id="edPlay" class="ed-pri">试玩选中关</button><button id="edAll">从头玩</button><button id="edExp">导出</button><button id="edImp">导入</button><button id="edClr">清空全部修改</button><input id="edFile" type="file" accept=".json" style="display:none"></div>
+<div class="ed-main"><div class="ed-map" id="edMap"><canvas id="edC"></canvas></div><div class="ed-side" id="edSide"></div></div>`;
+document.body.appendChild(root);
+const $ = (id) => document.getElementById(id), cv = $('edC'), c = cv.getContext('2d'), mapEl = $('edMap'), side = $('edSide');
+let SC = +(sessionStorage.getItem('edZ') || 0.22), sel = +(sessionStorage.getItem('edSel') || 0), selOb = null, data = null, drag = null;
+$('edZ').value = SC;
+const TYPES = { door: '提款门', wick: '插针', rock: '障碍', heart: '爱心' };
+const kindOf = (b) => b.gate ? (b.why === '插针' ? 'wick' : 'door') : b.get ? 'heart' : b.why ? 'rock' : 'deco';
+const LBL = (b) => b.gate ? (b.why || '门') : b.get ? '爱心' : b.why || '装饰';
+
+function collect() {   // run every stage's own setup and read what it places, plus the lane, in seconds
+  const ord = STG.order, C0 = __cOf(ord[0].k0), openWas = STG.open; STG.open = () => 0;
+  const X = (cc) => (C0 - cc) * PXW;   // game px from run start
+  const stages = ord.map((o, i) => { let obs = []; try { STG.begin(i); obs = (STG.S.obs || []).slice(); } catch (e) {}
+    const c0 = __cOf(o.k0); return { o, i, x0: X(c0), x1: X(__cOf(o.k1)), len: (c0 - __cOf(o.k1)) / RATE,
+      obs: obs.map(b => { const cc = c0 - b.q * RATE, k = __kC(cc); const f = b.gate ? (typeof b.c === 'function' ? b.c(0) : b.c) : typeof b.f === 'function' ? b.f(0) : b.f; return { b, x: X(cc), k, f, g: b.gate ? (typeof b.g === 'function' ? b.g() : b.g) : 0, kind: kindOf(b), j: b._j, a: b._a }; }),
+      dg: o.dg && !o.fw ? [X(c0 - o.dg[0] * RATE), X(c0 - o.dg[1] * RATE)] : null }; });
+  STG.open = openWas;
+  const W = X(0), lane = []; for (let x = 0; x <= W; x += 6) { const k = __kC(C0 - x / PXW), l = __lane(k), w = __W[Math.max(0, Math.round(k))]; lane.push({ x, k, up: l.up, lo: l.lo, mid: l.mid, p: w ? Math.log10(w.c) : l.mid, v: __tv(Math.max(0, k)) }); }
+  return { stages, W, C0, lane };
+}
+const xToMs = (x) => __dayMs(__kC(data.C0 - x / PXW));
+const H = () => mapEl.clientHeight - 14;
+const ROW = { head: 0, mv: 56, ter: 96, terH: 170, ed: 280 };
+function draw() {
+  const W = Math.ceil(data.W * SC) + 60, Ht = Math.max(560, H()); cv.width = W * devicePixelRatio; cv.height = Ht * devicePixelRatio; cv.style.width = W + 'px'; cv.style.height = Ht + 'px';
+  c.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); c.fillStyle = '#0f1220'; c.fillRect(0, 0, W, Ht);
+  const edH = Ht - ROW.ed - 34, yF = (f) => ROW.ed + (1 - f) * edH;
+  data.stages.forEach((s, i) => { const x0 = s.x0 * SC, x1 = s.x1 * SC; c.fillStyle = i === sel ? '#243056' : i % 2 ? '#151a2c' : '#191f35'; c.fillRect(x0, 0, x1 - x0, Ht);
+    c.save(); c.beginPath(); c.rect(x0, 0, x1 - x0, 52); c.clip(); c.fillStyle = '#dfe5f7'; c.font = 'bold 13px -apple-system,sans-serif'; c.textBaseline = 'top'; c.fillText(s.o.id, x0 + 4, 6); c.font = '11px -apple-system,sans-serif'; c.fillStyle = '#8f9bbf'; c.fillText(s.len.toFixed(1) + ' 秒', x0 + 4, 22); c.fillText(s.o.from.slice(0, 7), x0 + 4, 36); c.restore();
+    if (s.dg) { c.fillStyle = 'rgba(120,170,255,.16)'; c.fillRect(s.dg[0] * SC, ROW.ed, (s.dg[1] - s.dg[0]) * SC, edH); c.fillStyle = '#9cc0ff'; c.font = '11px -apple-system,sans-serif'; c.fillText('躲避段', s.dg[0] * SC + 3, ROW.ed + 4); } });
+  let mi = 0; for (const m of __MOVES) { const xa = (data.C0 - __cOf(m.kA)) * PXW * SC, xb = (data.C0 - __cOf(m.kB)) * PXW * SC, r = (mi++ % 2) * 18; c.fillStyle = m.up ? 'rgba(60,210,130,.85)' : 'rgba(240,80,90,.85)'; c.fillRect(xa, ROW.mv + r, xb - xa, 6); c.font = '11px -apple-system,sans-serif'; c.fillStyle = m.up ? '#7ff0b4' : '#ff9aa3'; c.textBaseline = 'top'; c.fillText(m.name + ' ' + (m.up ? '×' + (m.ext / m.ref).toFixed(1) : Math.round((m.ext / m.ref - 1) * 100) + '%'), xa, ROW.mv + r + 7); }
+  // terrain: the lane as it climbs on screen, squeezed to fit
+  const L = data.lane; let y = 0; const ys = L.map((p, i) => { if (i) y -= (p.mid - L[i - 1].mid) / ((p.v + L[i - 1].v) / 2); return y; }); const lo = Math.min(...ys) - 0.6, hi = Math.max(...ys) + 0.6, ty = (v) => ROW.ter + ROW.terH - (v - lo) / (hi - lo) * ROW.terH;
+  c.fillStyle = '#8f9bbf'; c.font = '11px -apple-system,sans-serif'; c.fillText('地形（整体走势，压扁显示）', 6, ROW.ter - 2);
+  c.strokeStyle = 'rgba(243,230,200,.5)'; c.lineWidth = 1; for (const key of ['up', 'lo']) { c.beginPath(); L.forEach((p, i) => { const yy = ty(-ys[i] + (p[key] - p.mid) / p.v); i ? c.lineTo(p.x * SC, yy) : c.moveTo(p.x * SC, yy); }); c.stroke(); }
+  c.strokeStyle = '#ffb347'; c.lineWidth = 1.2; c.beginPath(); L.forEach((p, i) => { const yy = ty(-ys[i] + (p.p - p.mid) / p.v); i ? c.lineTo(p.x * SC, yy) : c.moveTo(p.x * SC, yy); }); c.stroke();
+  // edit strip: inside the lane, 0 = lower rail, 1 = upper rail
+  c.fillStyle = 'rgba(255,255,255,.04)'; c.fillRect(0, ROW.ed, W, edH); c.strokeStyle = '#f3e6c8'; c.lineWidth = 1.5; [0, 1].forEach(f => { c.beginPath(); c.moveTo(0, yF(f)); c.lineTo(W, yF(f)); c.stroke(); });
+  c.fillStyle = '#8f9bbf'; c.fillText('航道内（上沿=上轨，下沿=下轨）· 橙线=价格', 6, ROW.ed - 14);
+  c.strokeStyle = 'rgba(255,179,71,.35)'; c.lineWidth = 1; c.beginPath(); L.forEach((p, i) => { const f = Math.min(1.05, Math.max(-0.05, (p.p - p.lo) / (p.up - p.lo))), yy = yF(f); i ? c.lineTo(p.x * SC, yy) : c.moveTo(p.x * SC, yy); }); c.stroke();
+  data.stages.forEach(s => s.obs.forEach(ob => { const x = ob.x * SC, yy = yF(ob.f), on = selOb === ob; ob.hx = x; ob.hy = yy;
+    if (ob.b.gate) { const red = ob.kind === 'wick'; c.fillStyle = red ? '#ff5a6a' : '#b9c2d6'; const t = yF(ob.f + ob.g), b2 = yF(ob.f - ob.g); c.fillRect(x - 3, ROW.ed, 6, t - ROW.ed); c.fillRect(x - 3, b2, 6, ROW.ed + edH - b2); if (on) { c.strokeStyle = '#ffd27a'; c.lineWidth = 2; c.strokeRect(x - 7, ROW.ed, 14, edH); } c.beginPath(); c.arc(x, yy, 5, 0, 7); c.fillStyle = '#ffd27a'; c.fill(); }
+    else if (ob.kind === 'heart') { c.fillStyle = '#ff7f9a'; c.beginPath(); c.arc(x, yy, 7, 0, 7); c.fill(); }
+    else if (ob.kind === 'rock') { c.strokeStyle = '#ff3b4b'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, yy, 8, 0, 7); c.stroke(); }
+    else { c.fillStyle = 'rgba(200,200,220,.3)'; c.beginPath(); c.arc(x, yy, 4, 0, 7); c.fill(); }
+    if (on && !ob.b.gate) { c.strokeStyle = '#ffd27a'; c.lineWidth = 2; c.beginPath(); c.arc(x, yy, 12, 0, 7); c.stroke(); }
+    if (ob.kind !== 'deco' && SC > 0.15) { c.fillStyle = '#c9d2ee'; c.font = '10px -apple-system,sans-serif'; c.textBaseline = 'middle'; c.fillText(LBL(ob.b), x + 9, yy); } }));
+  c.fillStyle = '#8f9bbf'; c.font = '11px -apple-system,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; for (let s = 0; s * RATE * PXW * SC < W; s += 5) { const x = s * RATE * PXW * SC; c.fillRect(x, Ht - 28, 1, s % 10 ? 4 : 8); if (!(s % 10)) c.fillText(s + 's', x, Ht - 18); } c.textAlign = 'left';
+}
+const obEdit = (s, ob) => { const e = ED.ob[s.o.id] = ED.ob[s.o.id] || {}; return e; };
+function setOb(s, ob, ms, f) {
+  const e = obEdit(s, ob), d = iso(ms), ff = +f.toFixed(3);
+  if (ob.a != null) { e.add[ob.a].d = d; e.add[ob.a].f = ff; } else { e.mv = e.mv || {}; e.mv[ob.j] = { d, f: ff }; }
+  save();
+}
+function refresh(keep) { const sx = mapEl.scrollLeft; data = collect(); if (selOb) { const s = data.stages[sel]; selOb = s.obs.find(o => (keep.a != null ? o.a === keep.a : o.j === keep.j)) || null; } draw(); panel(); mapEl.scrollLeft = sx; }
+function panel() {
+  const s = data.stages[sel], o = s.o, e = ED.st[o.id] || {}, oe = ED.ob[o.id] || {}, npc = o.npc || {};
+  const fld = (k, lab, v, ta) => `<label>${lab}</label>${ta ? `<textarea data-k="${k}">${v || ''}</textarea>` : `<input data-k="${k}" value="${v || ''}">`}`;
+  side.innerHTML = `<h3>${o.id} <span class="ed-hint">${npc.who || (o.note ? o.note[0] : '')}</span></h3><div class="ed-hint">本关 <span class="ed-n">${s.len.toFixed(1)} 秒</span>${ED.st[o.id] || ED.ob[o.id] ? ' · <span style="color:#ffd27a">已修改</span>' : ''}</div>
+  <div class="ed-row"><div style="flex:1"><label>开始日期</label><input type="date" data-d="from" value="${o.from}" ${sel ? '' : 'disabled'}></div><div style="flex:1"><label>结束日期</label><input type="date" data-d="to" value="${o.to === 'today' ? '' : o.to}" ${o.to === 'today' ? 'disabled' : ''}></div></div>
+  ${o.def && o.def.dodge && Array.isArray(o.def.dodge) && typeof o.def.dodge[0] === 'string' ? `<div class="ed-row"><div style="flex:1"><label>躲避开始</label><input type="date" data-g="0" value="${o.def.dodge[0]}"></div><div style="flex:1"><label>躲避结束</label><input type="date" data-g="1" value="${o.def.dodge[1]}"></div></div>` : ''}
+  ${o.npc ? fld('hist', 'NPC 第一句', npc.hist, 1) + fld('how', 'NPC 第二句（教学）', npc.how, 1) : ''}${o.note || !o.npc ? fld('note', '旁白', o.note ? o.note[1] : '', 1) : ''}
+  <div class="ed-hint" style="margin-top:4px">留空 = 不说。文案改完下次试玩生效。</div>
+  <label>物件（点选后在地图上拖，或改数值）</label><div id="edObs"></div>
+  <div class="ed-row" style="flex-wrap:wrap">${Object.entries(TYPES).map(([t, n]) => `<button data-add="${t}">+ ${n}</button>`).join('')}</div>
+  <div class="ed-row" style="margin-top:14px"><button id="edUndoSt">撤销这一关的修改</button></div>`;
+  const list = side.querySelector('#edObs');
+  s.obs.filter(ob => ob.kind !== 'deco').forEach(ob => { const r = document.createElement('div'); r.className = 'ed-ob' + (selOb === ob ? ' ed-sel' : ''); r.innerHTML = `<span>${LBL(ob.b)}<span class="ed-hint"> ${iso(__dayMs(ob.k))} · 高 ${Math.round(ob.f * 100)}%</span></span><button data-del>删</button>`;
+    r.onclick = (ev) => { if (ev.target.dataset.del != null) { const oe2 = ED.ob[o.id] = ED.ob[o.id] || {}; if (ob.a != null) oe2.add.splice(ob.a, 1); else { oe2.del = oe2.del || []; oe2.del.push(ob.j); } save(); selOb = null; refresh({}); return; } selOb = ob; draw(); panel(); mapEl.scrollLeft = Math.max(0, ob.hx - mapEl.clientWidth / 2); };
+    list.appendChild(r); });
+  side.querySelectorAll('[data-k]').forEach(el => el.onchange = () => { const k = el.dataset.k, v = el.value.trim(); const x = ED.st[o.id] = ED.st[o.id] || {}; x[k] = v || null; if (k === 'note') { o.note = v ? [o.note ? o.note[0] : '', v] : null; } else if (o.npc) o.npc[k] = v || null; save(); });
+  side.querySelectorAll('[data-d]').forEach(el => el.onchange = () => { const v = el.value, prev = STG.order[sel - 1], nxt = STG.order[sel + 1];
+    if (!v || (el.dataset.d === 'from' && (v >= (o.to === 'today' ? '9999' : o.to) || (prev && v <= prev.from))) || (el.dataset.d === 'to' && (v <= o.from || (nxt && nxt.to !== 'today' && v >= nxt.to)))) { alert('日期要落在前后两关之间'); el.value = o[el.dataset.d]; return; }
+    const x = ED.st[o.id] = ED.st[o.id] || {}; x[el.dataset.d] = v; save(); reload(); });
+  side.querySelectorAll('[data-g]').forEach(el => el.onchange = () => { const x = ED.st[o.id] = ED.st[o.id] || {}; const d = (x.dodge || o.def.dodge).slice(); d[+el.dataset.g] = el.value; x.dodge = d; save(); reload(); });
+  side.querySelectorAll('[data-add]').forEach(el => el.onclick = () => { const oe2 = ED.ob[o.id] = ED.ob[o.id] || {}; oe2.add = oe2.add || []; const mid = (s.x0 + s.x1) / 2; oe2.add.push({ t: el.dataset.add, d: iso(xToMs(mid)), f: el.dataset.add === 'heart' ? 0.7 : 0.5 }); save(); selOb = null; refresh({}); const ns = data.stages[sel]; selOb = ns.obs.find(ob => ob.a === oe2.add.length - 1) || null; draw(); panel(); });
+  side.querySelector('#edUndoSt').onclick = () => { delete ED.st[o.id]; delete ED.ob[o.id]; save(); reload(); };
+}
+const reload = () => { sessionStorage.setItem('edScroll', mapEl.scrollLeft); sessionStorage.setItem('edSel', sel); location.reload(); };
+const hit = (mx, my) => { let best = null, bd = 14; for (const ob of data.stages.flatMap(s => s.obs)) { if (ob.kind === 'deco' || ob.hx == null) continue; const d = ob.b.gate ? (Math.abs(mx - ob.hx) < 9 && my > ROW.ed ? Math.abs(my - ob.hy) * 0.2 : 99) : Math.hypot(mx - ob.hx, my - ob.hy); if (d < bd) { bd = d; best = ob; } } return best; };
+cv.onmousedown = (ev) => { const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, ob = hit(mx, my);
+  if (ob) { sel = data.stages.findIndex(s => s.obs.includes(ob)); selOb = ob; drag = { ob, s: data.stages[sel] }; draw(); panel(); return; }
+  const si = data.stages.findIndex(s => mx >= s.x0 * SC && mx < s.x1 * SC); if (si >= 0) { sel = si; selOb = null; sessionStorage.setItem('edSel', sel); draw(); panel(); } };
+window.addEventListener('mousemove', (ev) => { if (!drag) return; const r = cv.getBoundingClientRect(), s = drag.s, edH = Math.max(560, H()) - ROW.ed - 34;
+  const x = Math.min(s.x1 - 2, Math.max(s.x0 + 2, (ev.clientX - r.left) / SC)), f = Math.min(1, Math.max(0, 1 - (ev.clientY - r.top - ROW.ed) / edH));
+  drag.ob.x = x; drag.ob.f = f; drag.ob.k = __kC(data.C0 - x / PXW); drag.moved = true; draw(); });
+window.addEventListener('mouseup', () => { if (!drag) return; const d = drag; drag = null; if (!d.moved) return; setOb(d.s, d.ob, __dayMs(d.ob.k), d.ob.f); refresh({ j: d.ob.j, a: d.ob.a }); });
+$('edZ').oninput = () => { const mid = (mapEl.scrollLeft + mapEl.clientWidth / 2) / SC; SC = +$('edZ').value; sessionStorage.setItem('edZ', SC); draw(); mapEl.scrollLeft = mid * SC - mapEl.clientWidth / 2; };
+const game = (at) => { const q = new URLSearchParams(location.search); q.delete('edit'); q.set('dev', ''); if (at) q.set('at', at); else q.delete('at'); return location.pathname + '?' + q.toString().replace(/=(&|$)/g, '$1'); };
+$('edPlay').onclick = () => { sessionStorage.setItem('edSel', sel); location.href = game(data.stages[sel].o.from); };
+$('edAll').onclick = () => { location.href = game(null); };
+$('edExp').onclick = () => { const txt = JSON.stringify(ED, null, 1); try { navigator.clipboard.writeText(txt); } catch (e) {} const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = 'btc-rewind-map-edit.json'; a.click(); };
+$('edImp').onclick = () => $('edFile').click();
+$('edFile').onchange = async () => { const f = $('edFile').files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); localStorage.setItem(KEY, JSON.stringify(j)); reload(); } catch (e) { alert('文件读不了'); } };
+$('edClr').onclick = () => { if (!confirm('清空全部地图修改，回到默认？')) return; localStorage.removeItem(KEY); reload(); };
+const boot = () => { if (!window.__cOf || !STG.order[0].k0) return setTimeout(boot, 200); data = collect(); sel = Math.min(sel, data.stages.length - 1); draw(); panel(); mapEl.scrollLeft = +(sessionStorage.getItem('edScroll') || Math.max(0, data.stages[sel].x0 * SC - 80)); };
+window.addEventListener('resize', () => data && draw());
+boot();
 })();
 </script>
 </body>
