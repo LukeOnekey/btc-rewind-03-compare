@@ -1909,7 +1909,7 @@ function things(S, dt) {
     b.x = S.xq(b.q); if (b.gone || b.x > E.VW + 200) continue; if (b.x < -220) { b.gone = true; continue; }
     const l = S.ln(b.q), h = l.y1 - l.y0, c = (v) => typeof v === 'function' ? v(S.age) : v; b.l = l; if (b.age == null) b.age = 0; b.age += dt;
     if (b.gate) { if (b.gaps) { const gs = b.gaps(S.age).map(([lo, hi]) => [l.y1 - hi * h, l.y1 - lo * h]); let bi = 0; gs.forEach((gg, i) => { if (Math.abs((gg[0] + gg[1]) / 2 - P.y) < Math.abs((gs[bi][0] + gs[bi][1]) / 2 - P.y)) bi = i; }); b.t = gs[bi][0]; b.b = gs[bi][1]; b.via = bi; } else { const g = c(b.g), m = c(b.c); b.t = l.y1 - (m + g) * h; b.b = l.y1 - (m - g) * h; } const dx = b.x - P.x;
-      if (!b.hit && Math.abs(dx) < b.w / 2 + R * 0.35 && (P.y - R * 0.55 < b.t || P.y + R * 0.55 > b.b)) { b.hit = true; S.hit(b.why); }
+      if (!STG.fuse && !b.hit && Math.abs(dx) < b.w / 2 + R * 0.35 && (P.y - R * 0.55 < b.t || P.y + R * 0.55 > b.b)) { b.hit = true; S.hit(b.why); }   // fusion: gates are solid, handled with the lane's walls (STG.gapAt)
       if (!b.past && dx < -b.w / 2 - R * 0.4) { b.past = true; if (!b.hit) E.sfx('gate'); if (b.pass) b.pass(b); } continue; }   // the door shuts behind you even if you scraped it (Niq 2026-12-15)
     b.y = l.y1 - c(b.f) * h + (b.dy || 0); if (b.got || (!b.why && !b.get)) continue;
     const d = Math.hypot(b.x - P.x, b.y - P.y); if (b.why && !b.hit && !b.near && d < b.r * 0.72 + R * 1.5 && b.x < P.x) { b.near = true; graze(P, G); } if (b.why ? d < b.r * 0.72 + R * 0.5 && !b.hit : d < b.r + R * 0.75) { if (b.why) { b.hit = true; S.hit(b.why); } else { b.got = true; b.gone = !b.stay; b.get(b); } }
@@ -1944,6 +1944,7 @@ STG.drawRise = (c, S) => { drawTrail(c, S); const f = S.rise; if (!(f > 0)) retu
   c.fillStyle = 'rgba(255,255,255,0.5)'; for (let i = 0; i < 30; i++) { const h = 50 + (i * 31) % 90, x = (i * 0.618 % 1) * E.VW, y = (t * (1.2 + (i % 4) * 0.25) + i * 173) % (H + 240) - 160; c.fillRect(Math.round(x), Math.round(y), 2, h); } c.restore(); };
 function gainText(c, S) { if (!(S.gainT > 0) || !(S.gain > 0.02)) return; const k = clamp(S.U, 0.8, 1.15), left = STG.P.x > 190, x = STG.P.x - (left ? 92 * k : -100 * k), y = STG.P.y + (left ? 6 : -34); c.globalAlpha = Math.min(1, S.gainT * 2); S.text(c, '+' + Math.round(S.gain * 100).toLocaleString('en-US') + '%', x, y, { size: S.topped ? 48 : 32, fill: '#8ff0c0' }); S.text(c, '$' + (S.gainP < 10 ? S.gainP.toFixed(2) : Math.round(S.gainP).toLocaleString('en-US')), x, y + 30, { size: 16, fill: '#ffd84a' }); c.globalAlpha = 1; }
 // little words that float up where something happened: +1 life, -1 life
+STG.gapAt = (x, R) => { const S = STG.S; if (!S || S.dodging) return null; for (const b of S.obs) if (b.gate && !b.gone && b.x != null && b.t != null && Math.abs(b.x - x) < b.w / 2 + R * 0.35) return b; return null; };   // the gate the rider is inside, if any
 STG.floats = []; STG.say1 = (x, y, text, fill) => STG.floats.push({ x, y, text, fill, t0: E.G.t });
 function drawFloats(c, S) { for (const q of STG.floats) { q.t = E.G.t - q.t0; c.globalAlpha = clamp((1.1 - q.t) * 3, 0, 1); S.text(c, q.text, q.x, q.y - 34 - q.t * 46, { size: 32, fill: q.fill }); } STG.floats = STG.floats.filter(q => q.t < 1.1); c.globalAlpha = 1; }
 STG.drawFall = (c, S) => {   // the same map, dropping: the real daily closes as one red line, wind rushing up, a red edge on the screen
@@ -3232,14 +3233,15 @@ function update(dt) {
   camera(dt); updateMoves(dt);
   G.heartPop = Math.max(0, (G.heartPop || 0) - dt); G.inv = Math.max(0, G.inv - dt); G.shake = Math.max(0, G.shake - dt * 3); G.wipe = Math.max(0, (G.wipe || 0) - dt); G.magnet = Math.max(0, (G.magnet || 0) - dt); G.updraft = Math.max(0, (G.updraft || 0) - dt);
 
-  const ln = lane(G.s), upY = yOf(ln.up), loY = yOf(ln.lo), HB = R * 0.55;   // forgiving hitbox
+  const ln = lane(G.s), HB = R * 0.55; let upY = yOf(ln.up), loY = yOf(ln.lo);   // forgiving hitbox
+  const gB = STG_ON && FUSE && STG.gapAt ? STG.gapAt(PX, R) : null; if (gB) { upY = Math.max(upY, gB.t); loY = Math.min(loY, gB.b); }   // fusion (Niq 2026-12-15): a gate is a wall like the lane's lines — inside its width only the gap is open, invincible or not
   if (G.beh && G.phase === 'play') { const f = (py - upY) / Math.max(1, loY - upY), b = G.beh; f < 0.3 ? b.hi += dt : f > 0.7 ? b.lo += dt : b.mid += dt; b.idleMax = Math.max(b.idleMax, G.runTime - (G.lastFlapR || 0)); }   // 操作画像：贴上沿/贴下沿/居中的时间、最长不点屏
   if (py - HB < upY || py + HB > loY) {
     const top = py - HB < upY, from = py + RID.dy;
-    G.pL = top ? ln.up - (R + 10) / ppl() : ln.lo + (R + 10) / ppl();
+    G.pL = top ? Lof(upY) - (R + 10) / ppl() : Lof(loY) + (R + 10) / ppl(); if (gB) gB.hit = true;
     RID.dy = clamp(from - yOf(G.pL), -40, 40); G.vy = (top ? 160 : -C.flap * 0.9) * PHYS;
     if (G.shield && G.inv <= 0) { G.shield--; G.inv = 0.8; G.jellyV = (G.jellyV || 0) - 8; burst(PX, yOf(G.pL), '#bfe9ff', 26, 260); say(Story.quip('shield', {}), '', 'good'); sfx('shield'); }
-    else hurt(top ? '撞上布林带上轨' : '跌穿布林带下轨', 'lane');
+    else if (gB) hurt(gB.why, 'fud'); else hurt(top ? '撞上布林带上轨' : '跌穿布林带下轨', 'lane');
   }
   if (G.s < ORIGIN_K) {          // ride the close price for a combo
     const cY = yOf(lg(interp(G.s, 'c')));
