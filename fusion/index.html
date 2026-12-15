@@ -2027,7 +2027,7 @@ STG.spr = spr;
 // ---------- halvings: the wreath (game.js) holds a whole bitcoin. Fly through and it splits in two, while a caption says what that means ----------
 const HALF = { 1: '第 1 次减半：每块新币 50 枚砍到 25 枚，更稀缺了！', 2: '第 2 次减半：每块新币 25 枚砍到 12.5 枚，再少一半！', 3: '第 3 次减半：每块新币砍到 6.25 枚，正赶上全球放水！', 4: '第 4 次减半：每块新币砍到 3.125 枚，越挖越稀缺！' };
 const HALF_D = { 1: '2012-11-28', 2: '2016-07-09', 3: '2020-05-11', 4: '2024-04-20' };
-STG.halving = (n) => { const p = E.closeAt(E.kOf(new Date(Date.parse(HALF_D[n]) + 864e5).toISOString().slice(0, 10))), $ = '$' + (p < 100 ? p.toFixed(2) : Math.round(p).toLocaleString('en-US'));
+STG.halving = (n) => { const p = (E.realAt || E.closeAt)(E.kOf(new Date(Date.parse(HALF_D[n]) + 864e5).toISOString().slice(0, 10))), $ = '$' + (p < 100 ? p.toFixed(2) : Math.round(p).toLocaleString('en-US'));
   STG.queue.push({ who: '比特币减半', text: STG.fuse ? _t('第 {n} 次减半，1 枚约 {p}。', { n, p: $ }) : _t(HALF[n]) + ' ' + _t('当时 1 枚约 {p}。', { p: $ }), raw: true, t: 0, life: STG.fuse ? 2.6 : 3.8, cap: true }); };   // with the price of the day
 STG.split = (x, y) => { STG.halves.push({ x, y, t: 0 }); };
 const halfR = () => clamp((E.CH_BOT - E.CH_TOP) * 0.085, 22, 44);
@@ -2338,7 +2338,7 @@ STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold
     bear18: [['2018-06-20', 0.5, 'Bithumb 被盗', '暂停提币的 Bithumb', SHUT]],
     y2019: [['2019-02-05', 0.5, 'QuadrigaCX 钱包打不开', '没人能打开的 QuadrigaCX 钱包', SHUT], ['2019-07-16', 0.5, 'Libra 听证会', '拦下 Libra 的国会', LAW]],
     y2023: [['2023-09-05', 0.5, 'SEC 推迟 ETF', '一拖再拖的 ETF 审批', LAW]],
-    meme: [['2025-05-30', 0.5, '40 倍多单爆仓', '40 倍杠杆的爆仓线', LEV]] };   // 2026: Binance paused withdrawals after its October hack, but the lane is steep for three weeks around it, so no gate
+    meme: [['2025-06-04', 0.5, '40 倍多单爆仓', '40 倍杠杆的爆仓线', LEV]] };   // 2026: Binance paused withdrawals after its October hack, but the lane is steep for three weeks around it, so no gate
   STG.extra = {}; for (const id in ERA) STG.extra[id] = (S) => ERA[id].forEach(([d, c, label, why, col]) => GATE(S, d, c, label, why, col));
 }
 STG.mk = { door: (S, q, c) => { let sh = null; S.gate({ q, w: 54 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '关上的提款门', draw: shutters(S), pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); },
@@ -2446,18 +2446,28 @@ if (FUSE) CONFIG.room = 0.85; DEV.room0 = CONFIG.room; try { const r = localStor
 const BOT = Q.has('bot') ? (Q.get('bot') || 'perfect') : null;
 
 // ================= data =================
-const DAILY = window.BTC_DAILY, DAILY0 = Date.parse(window.BTC_DAILY_START + 'T00:00:00Z');
+const DAILY_R = window.BTC_DAILY, DAILY0 = Date.parse(window.BTC_DAILY_START + 'T00:00:00Z');
 const DAY = 86400000, WEEK = 7 * DAY;
+// fusion (Niq 2026-12-15: 万元时代涨不动，用不上超级跳): inside these rallies every move is drawn f times as big in log terms (dips too), and
+// whatever was gained stays added after it. Only the picture and the flying use it: every price shown as text reads the real close (DAILY_R)
+const EXAG = !FUSE ? [] : [['2020-10-01', '2021-04-14', 2.3], ['2021-07-20', '2021-11-09', 2], ['2023-10-01', '2024-03-14', 1.9], ['2024-09-07', '2024-12-17', 1.9], ['2025-04-07', '2025-10-06', 3]];
+const EXD = new Float64Array(DAILY_R.length); { let add = 0, w = 0; const ix = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - DAILY0) / DAY);
+  for (let i = 0; i < DAILY_R.length; i++) { while (w < EXAG.length && i > ix(EXAG[w][1])) { const [a, b, f] = EXAG[w]; add += (f - 1) * Math.log10(DAILY_R[ix(b)] / DAILY_R[ix(a)]); w++; }
+    const e = EXAG[w], on = e && i >= ix(e[0]) && DAILY_R[i] > 0; EXD[i] = add + (on ? (e[2] - 1) * Math.log10(DAILY_R[i] / DAILY_R[ix(e[0])]) : 0); } }
+const exAt = (ms) => { const i = Math.max(0, Math.min(EXD.length - 1, Math.floor((ms - DAILY0) / DAY))); return ms < DAILY0 ? 0 : EXD[i]; };   // decades added there
+const DAILY = EXAG.length ? DAILY_R.map((v, i) => v > 0 ? v * 10 ** EXD[i] : v) : DAILY_R;
+const realClose = (ms) => { const i = Math.floor((ms - DAILY0) / DAY); return i < 0 ? null : DAILY_R[Math.min(i, DAILY_R.length - 1)]; };   // for text
 const LAST_DAY = DAILY0 + (DAILY.length - 1) * DAY;
 // v15 (Niq): the last month is flown on DAILY candles, so the latest crash reads as a crash and not as one fat weekly bar.
 // The tail starts on the Monday ~a month back; everything before stays weekly.
 const TB = (() => { const t = LAST_DAY - (CONFIG.dailyDays - 1) * DAY; return t - ((new Date(t).getUTCDay() + 6) % 7) * DAY; })();
 const isoOf = (ms) => new Date(ms).toISOString().slice(0, 10);
-const RAW = window.BTC_WEEKLY.filter(r => Date.parse(r[0] + 'T00:00:00Z') < TB);   // chronological [date,o,h,l,c,vol]
+const RAW = window.BTC_WEEKLY.filter(r => Date.parse(r[0] + 'T00:00:00Z') < TB).map(r => { const t = Date.parse(r[0] + 'T00:00:00Z'), mo = 10 ** exAt(t), mc = 10 ** exAt(t + 6 * DAY), mm = 10 ** exAt(t + 3 * DAY), o = r[1] * mo, c = r[4] * mc;
+  return [r[0], o, Math.max(r[2] * mm, o, c), Math.min(r[3] * mm, o, c), c, r[5], r[1], r[4]]; });   // chronological [date,o,h,l,c,vol, real o, real c]
 const DVOL = window.BTC_DAILY_VOL || [];
 for (let t = TB; t <= LAST_DAY; t += DAY) {
   const i = Math.round((t - DAILY0) / DAY), c = DAILY[i], o = DAILY[i - 1], vi = DVOL.length - 1 - Math.round((LAST_DAY - t) / DAY);
-  RAW.push([isoOf(t), o, Math.max(o, c), Math.min(o, c), c, (DVOL[vi] || 0) * 7]);   // daily closes only: no wicks; volume ×7 to sit on the weekly scale
+  RAW.push([isoOf(t), o, Math.max(o, c), Math.min(o, c), c, (DVOL[vi] || 0) * 7, DAILY_R[i - 1], DAILY_R[i]]);   // daily closes only: no wicks; volume ×7 to sit on the weekly scale
 }
 const N = RAW.length, ND = Math.round((LAST_DAY - TB) / DAY) + 1, KB = ND - 0.5;   // ND daily candles; KB = k of the weekly/daily seam
 // candle k (0 = newest): daily candles are 1 day apart, weekly ones are centred on their Thursday; k grows into the past
@@ -2475,7 +2485,8 @@ const lg = Math.log10;
 const STEEP = ['2011-06-19', '2013-12-05', '2014-02-24', '2017-09-04', '2018-11-14', '2020-03-12', '2021-05-19', '2022-05-10', '2022-06-13', '2022-11-09', '2024-08-05', '2025-10-10', '2026-12-05'].map(d => Date.parse(d + 'T00:00:00Z'));
 const steepF = (k) => { const ms = dayMs(k); let f = 1; for (const d of STEEP) { const u = Math.abs(ms - d) / WEEK, t = Math.min(1, Math.max(0, (6 - u) / 4)); f = Math.min(f, 1 - CONFIG.steep * t * t * (3 - 2 * t)); } return f; };
 const W = [];
-for (let k = 0; k < N; k++) { const r = RAW[N - 1 - k]; W.push({ date: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }); }
+for (let k = 0; k < N; k++) { const r = RAW[N - 1 - k]; W.push({ date: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], ro: r[6], rc: r[7] }); }
+const exK = (k) => 10 ** exAt(dayMs(k));   // the stretch at candle k, as a price factor: a height's price there is 10 ** L / exK(k)
 // fusion (Niq 2026-12-15: 暴涨不刺激、暴跌没感觉): in these windows the corridor follows the real daily closes as steeply as it can be flown,
 // and the physics change with them (rushStep). [from, to, up]: the old MOVES (rises from their real bottom; the 2011–2013 rises already push the fingers to the limit and stay as they were) plus 2025: 10.6万→7.6万→12.5万→6万, and the last month
 const RUSH = !FUSE ? [] : [['2011-06-08', '2011-11-20', 0], ['2013-04-09', '2013-04-20', 0], ['2013-11-29', '2013-12-20', 0], ['2014-02-01', '2014-04-14', 0],
@@ -3097,7 +3108,7 @@ function saveHist(won) {
 function gameOver() {
   saveBest(false); saveHist(false);
   G.phase = 'over'; G.overT = 0; G.spin = 0; G.vy = -260; document.getElementById('hint').style.opacity = 0; sfx('hurt'); document.getElementById('pauseBtn').hidden = true;
-  const c = dailyClose(dayMs(G.s));
+  const c = realClose(dayMs(G.s));
   document.getElementById('overSub').textContent = _t('你停在了 {d}', { d: dateAt(G.s) }) + (c ? _t(' · 当天收盘 {p}', { p: fmtPrice(c) }) : '');
   document.getElementById('overStats').innerHTML = statsHTML();
   showRekt(); emit('over', { cause: (G.lastHit || {}).why || '' });
@@ -3338,7 +3349,7 @@ function hurt(why, kind, storm) {
     for (let i = 0; i < 10; i++) G.ui.push({ x: hx, y: hy, vx: rand(-120, 120), vy: rand(-180, -40), t: 0, life: 0.8, r: rand(2, 4) }); }
   burst(STG_ON ? STG.P.x : PX, yOf(G.pL), '#ff6b7d', 22, 260);
   if (G.hearts > 0 && !safe && !STG_ON) {
-    const ms = dayMs(G.s), d = new Date(ms), c = dailyClose(ms);
+    const ms = dayMs(G.s), d = new Date(ms), c = realClose(ms);
     const q = Story.ouch(kind === 'fud' ? 'fud' : (why.includes('上轨') ? 'top' : 'bottom'), { chip: why, stormKey: storm && storm.d, hearts: G.hearts, price: c ? fmtPrice(c) : '这里', date: fmtDate(ms), weekday: '周' + WEEKDAY[d.getUTCDay()] });
     say(q.main, q.tail, 'hurt');
   }
@@ -3943,7 +3954,7 @@ function drawLanePrices() {
     for (let k = N - 2; k >= 0; k--) { if (mo(k) === mo(k + 1) || mo(k) % 3) continue; if (last != null && cOf(last) - cOf(k) < gap) continue; last = k; TAGK.set.add(k); } } }
   for (let k = kR; k <= kL; k++) {
     const mo = (q) => new Date(dayMs(q)).getUTCMonth(); if (k + 1 >= N || (FUSE ? !TAGK.set.has(k) : yr(k) === yr(k + 1))) continue;   // fusion: every quarter, not closer than 240 px. 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
-    const x = xOf(k), y = yOf(lane(k).up), t = fmtPrice(W[k].c), w = ctx.measureText(t).width + 28;
+    const x = xOf(k), y = yOf(lane(k).up), t = fmtPrice(W[k].rc), w = ctx.measureText(t).width + 28;
     const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;   // 从屏幕边缘淡入，不会被切半个
     ctx.globalAlpha = a;
     const h = MOBILE ? 38 : 46;
@@ -4142,7 +4153,7 @@ function drawGrid() {
     const y = yOf(L);
     ctx.strokeStyle = `rgba(${P.grid},${m === 1 ? 0.09 : 0.045})`; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(VW, y); ctx.stroke();
-    if (Math.abs(y - 4 - yOf(G.pL)) > 32 && y > (MOBILE ? 130 : 240)) GRID_LABELS.push([fmtPrice(10 ** L), y]);
+    if (Math.abs(y - 4 - yOf(G.pL)) > 32 && y > (MOBILE ? 130 : 240)) GRID_LABELS.push([fmtPrice(10 ** L / exK(G.s)), y]);
   }
 }
 
@@ -4985,7 +4996,7 @@ function drawCrosshair() {
   ctx.strokeStyle = `rgba(${P.grid},0.22)`; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
   ctx.setLineDash([]);
   if (G.s <= ORIGIN_K) {   // price tag at the player's altitude, like a chart crosshair
-    const label = fmtPrice(10 ** G.pL); ctx.font = `700 14px ${PIX}`;
+    const label = fmtPrice(10 ** G.pL / exK(G.s)); ctx.font = `700 14px ${PIX}`;
     ctx.save();
     const w = ctx.measureText(label).width + 12;
     { // step aside vertically for storm labels and coins at the right edge instead of fading out
@@ -5282,8 +5293,9 @@ const MOVES = [
   for (let t = A; t <= B; t += DAY) { const v = dailyClose(t); if (v) ext = m.up ? Math.max(ext, v) : Math.min(ext, v); }
   return { ...m, kA: kOf(m.a), kB: kOf(m.b), ref, ext };
 });
+const mvReal = (m) => { const A = Date.parse(m.a + 'T00:00:00Z'), B = Date.parse(m.b + 'T00:00:00Z'); let r = null, e = null; for (let t = A; t <= B; t += DAY) { const v = dailyClose(t); if (v === m.ref && r == null) r = realClose(t); if (v === m.ext && e == null) e = realClose(t); } m.refR = r || m.ref; m.extR = e || m.ext; };
 if (FUSE) MOVES.forEach((m) => { if (!m.up) return; const A = Date.parse(m.a + 'T00:00:00Z'), prev = MOVES.filter(x => x !== m && x.kB > m.kA).map(x => Date.parse(x.b + 'T00:00:00Z')), lo = Math.max(prev.length ? Math.max(...prev) : 0, A - 40 * 7 * DAY);
-  let bt = A, bv = m.ref; for (let t = lo; t <= A + 6 * DAY; t += DAY) { const v = dailyClose(t); if (v && v < bv) { bv = v; bt = t; } } m.a = new Date(bt).toISOString().slice(0, 10); m.kA = kOf(m.a); m.ref = bv; });   // the rise counts from the real bottom, so it lasts as long as it really climbed
+  let bt = A, bv = m.ref; for (let t = lo; t <= A + 6 * DAY; t += DAY) { const v = dailyClose(t); if (v && v < bv) { bv = v; bt = t; } } m.a = new Date(bt).toISOString().slice(0, 10); m.kA = kOf(m.a); m.ref = bv; }); MOVES.forEach(mvReal);   // the rise counts from the real bottom, so it lasts as long as it really climbed
 const fmtPx = (v) => '$' + (v >= 1000 ? Math.round(v).toLocaleString('en-US') : v >= 10 ? v.toFixed(0) : v.toFixed(2));
 const fmtMove = (m, p) => m.up ? (p >= 1 ? '×' + (1 + p).toFixed(p >= 9 ? 0 : 1) : '+' + Math.round(p * 100) + '%') : '−' + Math.round(-p * 100) + '%';
 function moveTally() {   // e.g. 扛过 11 次暴跌 · 追上 7 段主升浪
@@ -5294,8 +5306,8 @@ function updateMoves(dt) {
   const i = MOVES.findIndex(m => G.s <= m.kA && G.s >= m.kB), m = MOVES[i];
   if (G.mv && G.mv.m !== m) {   // left a move: stamp the result
     const o = G.mv.m; G.mvOut = { m: o, p: G.mv.p, t: 0, fast: !G.fired.has('mvB' + MOVES.indexOf(o)) }; (G.movesDone = G.movesDone || []).push(o);
-    if (FUSE && o.up) G.riseOut = { m: o, p: Math.max(G.mv.peak || 0, o.ext / o.ref - 1), t: 0 };
-    if (!G.fired.has('mvB' + MOVES.indexOf(o))) { G.fired.add('mvB' + MOVES.indexOf(o)); const p = o.ext / o.ref - 1; toast((o.up ? '📈 ' : '📉 ') + _t(o.name) + ' · ' + _t(o.up ? '涨了 ' : '跌了 ') + fmtMove(o, p).replace(/^[+−]/, ''), fmtPx(o.ref) + ' → ' + fmtPx(o.ext), 'event'); if (G.toasts[0]) { G.toasts[0].untilK = o.kB - 4; G.toasts[0].mv = true; } if (G.bubble) G.bubble.t = Math.max(G.bubble.t, G.bubble.life - 0.15); }
+    if (FUSE && o.up) G.riseOut = { m: o, p: Math.max(G.mv.peak || 0, o.extR / o.refR - 1), t: 0 };
+    if (!G.fired.has('mvB' + MOVES.indexOf(o))) { G.fired.add('mvB' + MOVES.indexOf(o)); const p = o.extR / o.refR - 1; toast((o.up ? '📈 ' : '📉 ') + _t(o.name) + ' · ' + _t(o.up ? '涨了 ' : '跌了 ') + fmtMove(o, p).replace(/^[+−]/, ''), fmtPx(o.ref) + ' → ' + fmtPx(o.ext), 'event'); if (G.toasts[0]) { G.toasts[0].untilK = o.kB - 4; G.toasts[0].mv = true; } if (G.bubble) G.bubble.t = Math.max(G.bubble.t, G.bubble.life - 0.15); }
     G.mv = null;
   }
   if (m && !G.mv) {
@@ -5309,8 +5321,8 @@ function updateMoves(dt) {
     }
   }
   if (G.mv) {
-    const c = dailyClose(dayMs(G.s)); G.mv.t += dt;
-    if (c) { const p = c / G.mv.m.ref - 1; if (G.mv.m.up ? p > G.mv.peak : p < G.mv.peak) { G.mv.peak = p; G.mv.pulse = 1; } G.mv.p = p; }
+    const c = realClose(dayMs(G.s)); G.mv.t += dt;
+    if (c) { const p = c / G.mv.m.refR - 1; if (G.mv.m.up ? p > G.mv.peak : p < G.mv.peak) { G.mv.peak = p; G.mv.pulse = 1; } G.mv.p = p; }
     G.mv.pulse = Math.max(0, (G.mv.pulse || 0) - dt * 4); G.mv.flash = Math.max(0, (G.mv.flash || 0) - dt * 1.6);
   }
   if (G.mvOut) { G.mvOut.t += dt; if (G.mvOut.t > (G.mvOut.fast ? 0.15 : 0.6)) G.mvOut = null; }
@@ -5375,7 +5387,7 @@ function drawMoves() {
     ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.font = `800 16px ${PIX}`;
     ctx.fillText((m.up ? '▲ ' : '▼ ') + _t(m.name), cx, pyy + 26, pw - 16);
     ctx.save(); ctx.translate(cx, pyy + 70); ctx.scale(sc, sc); ctx.font = `800 46px ${PIX}`; ctx.fillText(txt, 0, 0); ctx.restore();
-    ctx.font = `600 15px ${PIX}`; ctx.fillStyle = P.mute; ctx.fillText(_t('{p} 起', { p: fmtPx(m.ref) }), cx, pyy + ph - 12);
+    ctx.font = `600 15px ${PIX}`; ctx.fillStyle = P.mute; ctx.fillText(_t('{p} 起', { p: fmtPx(m.refR) }), cx, pyy + ph - 12);
   }
   ctx.restore();
 }
@@ -5401,7 +5413,7 @@ function drawRise() {
     if (!m.up) continue; const kP = risePeak(m); if (G.s > kP) continue;
     const x = xOf(kP); if (x < -200 || x > VW + 200) continue;
     const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;
-    riseTag(x, yOf(Math.log10(m.ext)), ['▲ ' + fmtMove(m, m.ext / m.ref - 1), fmtPx(m.ref) + ' → ' + fmtPx(m.ext)], a);
+    riseTag(x, yOf(Math.log10(m.ext)), ['▲ ' + fmtMove(m, m.extR / m.refR - 1), fmtPx(m.refR) + ' → ' + fmtPx(m.extR)], a);
   }
   const L = G.mv && G.mv.m.up ? G.mv : null;   // still climbing: a live tag riding on the player
   if (L && G.s > risePeak(L.m)) riseTag(PX, yOf(G.pL) - 18, ['▲ ' + fmtMove(L.m, Math.max(0, L.p))], Math.min(1, L.t / 0.25));
@@ -5435,7 +5447,7 @@ const heartBox = () => { if (STG_ON) { const n = HMANY() ? 3 : STG.maxH(), rw = 
 const heartPos = (i) => { const b = heartBox(), gap = STG_ON ? (MOBILE ? 16 : 24) : MOBILE ? 23 : 30; return [b.rx + b.rw / 2 + (i - ((STG_ON ? (HMANY() ? 3 : STG.maxH()) : CONFIG.hearts) - 1) / 2) * gap, b.ry + b.rh / 2]; };
 function drawHUD() {
   const k = clamp(G.s, 0, END_K), ms = dayMs(k), now = performance.now();
-  if (!HUDNUM.ms || now - HUDNUM.at >= CONFIG.numEvery * 1000 || G.phase !== 'play') { HUDNUM.ms = ms; HUDNUM.close = dailyClose(ms); HUDNUM.at = now; }   // 价格按 numEvery 刷新，不再每帧跳
+  if (!HUDNUM.ms || now - HUDNUM.at >= CONFIG.numEvery * 1000 || G.phase !== 'play') { HUDNUM.ms = ms; HUDNUM.close = realClose(ms); HUDNUM.at = now; }   // 价格按 numEvery 刷新，不再每帧跳
   const close = HUDNUM.close;
   if (MOBILE) { const tg = ctx.createLinearGradient(0, 0, 0, 138 + SAFE.t); const tc = LIGHT ? '255,253,248' : '12,10,30'; tg.addColorStop(0, `rgba(${tc},0.8)`); tg.addColorStop(0.7, `rgba(${tc},0.45)`); tg.addColorStop(1, `rgba(${tc},0)`); ctx.fillStyle = tg; ctx.fillRect(0, 0, VW, 138 + SAFE.t); }   // phones: the course fades out under the readouts
   const plate = (x, y, w, h) => roundRect(x, y, w, h, 12, LIGHT ? '#fffaf0' : '#191433', null);   // solid: nothing from the course shows through the readouts
@@ -5463,7 +5475,7 @@ function drawHUD() {
   // left: date, then price coloured by the week's move
   ctx.textAlign = 'left';
   ctx.font = `700 ${MOBILE ? 24 : 30}px ${PIX}`; const dw = ctx.measureText(fmtDate(ms)).width;
-  const w = wk(k), chg = close ? (w.c - w.o) / w.o * 100 : 0, showChg = close && !G.mv && !(G.toasts[0] && G.toasts[0].mv && G.toasts[0].t < G.toasts[0].life) && Math.round(Math.abs(chg)) >= 1 && CONFIG.uiChg;   // the move meter owns the % during a big move
+  const w = wk(k), chg = close ? (w.rc - w.ro) / w.ro * 100 : 0, showChg = close && !G.mv && !(G.toasts[0] && G.toasts[0].mv && G.toasts[0].t < G.toasts[0].life) && Math.round(Math.abs(chg)) >= 1 && CONFIG.uiChg;   // the move meter owns the % during a big move
   const priceTxt = close ? fmtPrice(close) : _t('还没有价格');
   ctx.font = `700 ${MOBILE ? 18 : 20}px ${PIX}`; const pw = ctx.measureText(priceTxt + (showChg ? '  ' + (chg >= 0 ? '▲' : '▼') + Math.abs(chg).toFixed(0) + '%' : '')).width;
   plate(12, 12, Math.max(dw, pw) + 28, MOBILE ? 70 : 80);
@@ -5593,17 +5605,17 @@ function drawPizza(x, y) {
 // story context: everything about this run the roast generator can use
 function storyCtx() {
   const owner = GIFT.on ? GIFT.owner : '';
-  const ms = dayMs(G.s), d = new Date(ms), year = d.getUTCFullYear(), close = dailyClose(ms);
+  const ms = dayMs(G.s), d = new Date(ms), year = d.getUTCFullYear(), close = realClose(ms);
   const h = G.lastHit || { why: '', kind: 'lane', top: true };
   const kind = h.kind === 'fud' ? 'fud' : h.top ? 'top' : 'bottom';
-  let ath = 0; for (let k = Math.max(0, Math.ceil(G.s)); k < N; k++) ath = Math.max(ath, W[k].c);
+  let ath = 0; for (let k = Math.max(0, Math.ceil(G.s)); k < N; k++) ath = Math.max(ath, W[k].rc);
   const events = [...SIGNS.map(e => ({ k: e.k, name: e.t })), ...STORMS.map(e => ({ k: e.k, name: e.short })), ...HALVINGS.map(e => ({ k: e.k, name: `第 ${e.n} 次减半` }))];
   let near = null; for (const e of events) { const w = Math.abs(e.k - G.s); if (w > 0.5 && w <= 10 && (!near || w < near.weeks)) near = { name: e.name, weeks: w, after: e.k < G.s }; }
   const nextH = HALVINGS.filter(hv => hv.k < G.s).sort((a, b) => b.k - a.k)[0];
   const w = wk(G.s);
   return {
     owner, kind, stg: STG_ON, stormKey: STG_ON ? { hodl: 'hodl', last: 'g-crash', gox: '2014-02-24', ico: '2017-09-04', c312: '2020-03-12', doge: '2021-05-19', luna: '2022-05-10', ftx: '2022-11-09', meme: '2025-10-10' }[h.stage] : h.storm && h.storm.d, chip: h.why, gateM: (STORY_GATES.find(g => g.t === h.why) || {}).m, npc: h.why === '喊单哥', spike: h.why === '插针', date: fmtDate(ms), weekday: '周' + WEEKDAY[d.getUTCDay()], year,
-    price: close, nowPrice: W[0].c, athSoFar: ath || close, weekChg: (w.c - w.o) / w.o * 100, near,
+    price: close, nowPrice: W[0].rc, athSoFar: ath || close, weekChg: (w.rc - w.ro) / w.ro * 100, near,
     toHalving: nextH && G.s - nextH.k < 150 ? Math.round(G.s - nextH.k) : null,
     coins: G.coins, flaps: G.flaps || 0, sec: Math.round(G.runTime || G.t), combo: G.bestCombo, laneHits: G.laneHits, fudHits: G.fudHits,
     heals: G.heals || 0, gates: G.gates, missed: G.missed || 0, shieldsGot: G.shieldsGot || 0, magnetsGot: G.magnetsGot || 0,
@@ -6151,7 +6163,7 @@ if (Q.has('prof')) { window.__CFG = CONFIG; window.__PROF = {}; const W = (n, f)
   try { if (typeof posterize === 'function') posterize = W('posterize', posterize); } catch (e) {}
 }
 if (STG_ON) STG.bind({ MOVES, closeAt: dayClose, MRES, get CH() { return CH_BOT - CH_TOP; }, get CH_BOT() { return CH_BOT; }, cOf, kC, SC, kAtX, targetV, setMap: (m) => { CMAP = m; scS = NaN; }, get PXW() { return PXW; }, get HSC() { return HSC; }, G, CONFIG, BOT, END_K, PIX, kOf, xOf, yOf, Lof, lane, camera, hurt, sfx, drawGates, buzz, burst, pxText, roundRect, win, drawPlayer, wrap: wrapText,
-  priceAt: (k) => dailyClose(dayMs(k)), beep: (f, d = 0.15, type = 'square', v = 0.03) => { if (G.music) tone(f, ac().currentTime, d, type, v); }, mute: (on) => { if (master && G.music) master.gain.value = on ? 0 : 0.55; },
+  priceAt: (k) => realClose(dayMs(k)), realAt: (k) => realClose(dayMs(k)), beep: (f, d = 0.15, type = 'square', v = 0.03) => { if (G.music) tone(f, ac().currentTime, d, type, v); }, mute: (on) => { if (master && G.music) master.gain.value = on ? 0 : 0.55; },
   get VW() { return VW; }, get VH() { return VH; }, get PX() { return PX; }, get R() { return R; }, get PHYS() { return PHYS; }, get MOBILE() { return MOBILE; }, get SHORT() { return SHORT; }, get CH_TOP() { return CH_TOP; }, get CH_BOT() { return CH_BOT; }, get VOL_BOT() { return VOL_BOT; } });
 requestAnimationFrame(frame);
 window.__G = G;
