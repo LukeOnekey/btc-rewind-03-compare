@@ -1991,7 +1991,7 @@ STG.drawHalves = (c) => { const r = halfR(); for (const h of STG.halves) for (co
 STG.drawTail = (c) => { STG.drawHalves(c); for (const q of STG.shards) { c.save(); c.globalAlpha = 1 - q.t / 0.9; c.translate(q.x - q.t * 60, q.y + q.t * q.t * 260); c.rotate(-q.t * 2.5); coinArt(c, q.kind, 0, 0, q.r * (1 + q.t * 0.8), 1); c.restore(); } for (let i = STG.tail.length - 1; i >= 0; i--) { const t = STG.tail[i]; coin(c, t.kind, t.x, t.y + Math.sin(E.G.t * 4 + i) * 2, Math.max(4, 13 * t.sc)); } };
 // price tags pinned on the chart (Niq: "sometimes you can't tell what the price was, at a halving say"). The data holds each day's value under the next day, so a day's close is read one day on
 const TAGS = [['2011-06-08'], ['2013-04-09'], ['2013-11-30'], ['2015-01-14'], ['2017-12-17'], ['2018-12-15'], ['2020-03-12'], ['2021-04-13'], ['2021-11-08'], ['2022-06-18'], ['2022-11-21'], ['2024-03-13'], ['2024-12-05'], ['2025-10-06']];   // tops and bottoms; the halvings say their price in their line
-function priceTags(c, S) { for (const t of TAGS) { if (t.k == null) { t.k = E.kOf(new Date(Date.parse(t[0]) + 864e5).toISOString().slice(0, 10)); t.p = E.closeAt(t.k); } const x = E.xOf(t.k); if (x < -90 || x > E.VW + 90 || !(t.p > 0)) continue; const y = E.yOf(Math.log10(t.p)), txt = (t[1] ? _t(t[1]) + ' ' : '') + '$' + (t.p < 10 ? t.p.toFixed(2) : Math.round(t.p).toLocaleString('en-US'));
+function priceTags(c, S) { if (STG.fuse) return; for (const t of TAGS) { if (t.k == null) { t.k = E.kOf(new Date(Date.parse(t[0]) + 864e5).toISOString().slice(0, 10)); t.p = E.closeAt(t.k); } const x = E.xOf(t.k); if (x < -90 || x > E.VW + 90 || !(t.p > 0)) continue; const y = E.yOf(Math.log10(t.p)), txt = (t[1] ? _t(t[1]) + ' ' : '') + '$' + (t.p < 10 ? t.p.toFixed(2) : Math.round(t.p).toLocaleString('en-US'));
   c.font = `16px ${E.PIX}`; const w = c.measureText(txt).width + 16, up = y > E.VH * 0.3, ty = up ? y - 40 : y + 16; c.fillStyle = '#ffd84a'; c.fillRect(Math.round(x) - 1, Math.min(y, ty + 12), 2, Math.abs(ty + 12 - y)); c.beginPath(); c.arc(x, y, 4.5, 0, 7); c.fill();
   c.fillStyle = 'rgba(20,18,36,0.92)'; c.fillRect(Math.round(x - w / 2), Math.round(ty), Math.round(w), 24); c.strokeStyle = '#ffd84a'; c.lineWidth = 1.5; c.strokeRect(Math.round(x - w / 2) + 0.5, Math.round(ty) + 0.5, Math.round(w) - 1, 23); S.text(c, txt, x, ty + 18, { size: 16, fill: '#ffd84a' }); } }
 STG.drawLane = (c) => {
@@ -3037,6 +3037,7 @@ let R = 16;
 const fitR = () => { R = 16 * Math.min(1.25, Math.max(0.9, PHYS)); }; fitR(); addEventListener('resize', fitR);   // rider size follows the chart, so big screens aren't easier
 const perceived = [];     // human-bot perception buffer
 function update(dt) {
+  if (window.DEV && DEV.scrub) return;
   G.t += dt;
   for (const p of G.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (!p.txt && !p.smoke) p.vy += 260 * dt; if (p.smoke) { p.vx *= 0.96; p.vy *= 0.96; } }
   G.parts = G.parts.filter(p => p.t < p.life);
@@ -3818,16 +3819,18 @@ function drawLanePrices() {
   for (let k = kR; k <= kL; k++) {
     const mo = (q) => new Date(dayMs(q)).getUTCMonth(); if (k + 1 >= N || (FUSE ? mo(k) === mo(k + 1) || mo(k) % 3 : yr(k) === yr(k + 1))) continue; if (FUSE && lastX != null && lastX - xOf(k) < (MOBILE ? 170 : 240)) continue; lastX = xOf(k);   // fusion: every quarter, not closer than 240 px. 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
     const x = xOf(k), y = yOf(lane(k).up), t = fmtPrice(W[k].c), w = ctx.measureText(t).width + 28;
+    if (FUSE && MOVES.some(m => m.up && G.s <= risePeak(m) && Math.abs(xOf(m.kP) - x) < 200)) continue;
     const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;   // 从屏幕边缘淡入，不会被切半个
     ctx.globalAlpha = a;
     const h = MOBILE ? 38 : 46;
     let edge = y; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) edge = Math.min(edge, yOf(lane(kAtX(xx)).up));   // 牌子整个宽度下面的航道上沿取最高处，牌子放在它上面，不压进航道
     let top = edge - 12 - h, pole = [top + h, y - top - h];
     const blocked = (t) => t < 4 || (CONFIG.uiCenterHud && t < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300)) || (FUSE && STG.dlg && t < (MOBILE ? 300 : 250) && Math.abs(x - VW / 2) < (MOBILE ? VW : 360));
-    if (blocked(top)) {   // fusion: no room above the lane (or the NPC box is there): hang the tag under the lower line instead of dropping it
+    if (blocked(top)) {   // fusion: no room above the upper line (or the NPC box is there): the tag hangs just under the upper line, never on the lower one
       if (!FUSE) continue;
-      let lo = yOf(lane(k).lo), eb = lo; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) eb = Math.max(eb, yOf(lane(kAtX(xx)).lo));
-      top = eb + 12; if (top + h > VOL_BOT - 6 || blocked(top)) continue; pole = [lo, top - lo];
+      let eb = y; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) eb = Math.max(eb, yOf(lane(kAtX(xx)).up));
+      top = Math.max(eb + 12, 8); if (blocked(top)) top = Math.max(top, (STG.dlg && Math.abs(x - VW / 2) < (MOBILE ? VW : 360) ? (MOBILE ? 300 : 250) : G.hudBottom || 130) + 6);
+      if (top + h > VOL_BOT - 6) continue; pole = y < top ? [Math.max(y, 0), top - Math.max(y, 0)] : [top + h, 0];
     }
     ctx.fillStyle = 'rgba(18,20,34,0.85)'; ctx.fillRect(x - 1, pole[0], 2, pole[1]);   // 竖杆从牌子连到航道边
     roundRect(x - w / 2, top, w, h, h / 2, 'rgba(18,20,34,0.85)', 'rgba(255,255,255,0.45)');
@@ -5242,20 +5245,33 @@ function drawMoves() {
   ctx.restore();
 }
 
-// fusion: only rises get a number. While climbing: how far it is up from where it started; once through: the whole move, from → to
+// fusion: rises get a number in the same pill as the price tags. While climbing it rides above the player; once past the top it stays pinned on the top candle and scrolls away with the map
+function risePeak(m) { if (m.kP == null) { const A = Date.parse(m.a + 'T00:00:00Z'), B = Date.parse(m.b + 'T00:00:00Z'); let t0 = A; for (let t = A; t <= B; t += DAY) if (dailyClose(t) === m.ext) { t0 = t; break; } m.kP = kOfMs(t0); } return m.kP; }
+// a price-tag pill at (x, y = where its pole points); goes above that point, or below it when the HUD / NPC box / screen top is in the way
+function riseTag(x, y, lines, a) {
+  const h = MOBILE ? 38 : 46, f1 = `${MOBILE ? 26 : 32}px ${PIX}`, f2 = `${MOBILE ? 15 : 18}px ${PIX}`;
+  ctx.font = f1; let w = ctx.measureText(lines[0]).width; if (lines[1]) { ctx.font = f2; w = Math.max(w, ctx.measureText(lines[1]).width); } w += 28;
+  const H = lines[1] ? h + (MOBILE ? 18 : 22) : h; x = clamp(x, w / 2 + 8, VW - w / 2 - 8);
+  const blocked = (t) => t < 8 || (t < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300)) || (STG.dlg && t < (MOBILE ? 300 : 250) && Math.abs(x - VW / 2) < (MOBILE ? VW : 360) + w / 2);
+  let top = y - 26 - H, pole = [top + H, y - top - H - 6];
+  if (blocked(top)) { top = Math.max(y + 26, 8); if (blocked(top)) top = (STG.dlg && Math.abs(x - VW / 2) < (MOBILE ? VW : 360) + w / 2 ? (MOBILE ? 300 : 250) : G.hudBottom || 130) + 6; pole = y < top ? [Math.max(0, y), top - Math.max(0, y)] : [top + H, 0]; if (top + H > VOL_BOT - 6) return; }
+  ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(18,20,34,0.85)'; ctx.fillRect(x - 1, pole[0], 2, pole[1]);
+  roundRect(x - w / 2, top, w, H, h / 2, 'rgba(18,20,34,0.85)', 'rgba(75,227,154,0.85)');
+  ctx.font = f1; ctx.fillStyle = '#4be39a'; ctx.fillText(lines[0], x, top + h / 2 + 1);
+  if (lines[1]) { ctx.font = f2; ctx.fillStyle = '#ffd27a'; ctx.fillText(lines[1], x, top + h - 2 + (MOBILE ? 7 : 9)); }
+}
 function drawRise() {
-  if (G.phase !== 'play') return;
-  const live = G.mv && G.mv.m.up ? G.mv : null, out = !live && G.riseOut ? G.riseOut : null; if (!live && !out) return;
-  const m = (live || out).m, p = live ? Math.max(0, live.p) : out.p, a = live ? Math.min(1, live.t / 0.3) : Math.min(1, (2.6 - out.t) / 0.4);
-  const txt = fmtMove(m, p), sc = 1 + (live ? live.pulse || 0 : Math.max(0, 1 - out.t / 0.3)) * 0.1;
-  const bg = LIGHT ? 'rgba(255,250,240,0.97)' : '#1c1530', ink = LIGHT ? P.up : '#4be39a', edge = 'rgba(25,190,110,0.85)';
-  const pw = MOBILE ? 176 : 236, ph = MOBILE ? 86 : 116, px = VW - SAFE.r - pw - (MOBILE ? 10 : 22), py = MOBILE ? 100 : 132, cx = px + pw / 2;
-  ctx.save(); ctx.globalAlpha = Math.max(0, a);
-  roundRect(px, py, pw, ph, 16, bg, edge);
-  ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.font = `800 ${MOBILE ? 13 : 16}px ${PIX}`;
-  ctx.fillText(out ? _t(m.name) + ' ' + _t('涨了') : '▲ ' + _t(m.name), cx, py + (MOBILE ? 20 : 26), pw - 16);
-  ctx.save(); ctx.translate(cx, py + (MOBILE ? 56 : 74)); ctx.scale(sc, sc); ctx.font = `800 ${MOBILE ? 34 : 48}px ${PIX}`; ctx.fillText(txt, 0, 0, pw - 20); ctx.restore();
-  ctx.font = `600 ${MOBILE ? 12 : 15}px ${PIX}`; ctx.fillStyle = P.mute; ctx.fillText(out ? fmtPx(m.ref) + ' → ' + fmtPx(m.ext) : _t('{p} 起', { p: fmtPx(m.ref) }), cx, py + ph - (MOBILE ? 9 : 12), pw - 16);
+  if (G.phase !== 'play' && G.phase !== 'over') return;
+  ctx.save();
+  for (const m of MOVES) {   // passed the top: the whole rise, pinned on the top candle
+    if (!m.up) continue; const kP = risePeak(m); if (G.s > kP) continue;
+    const x = xOf(kP); if (x < -200 || x > VW + 200) continue;
+    const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;
+    riseTag(x, yOf(Math.log10(m.ext)), ['▲ ' + fmtMove(m, m.ext / m.ref - 1), fmtPx(m.ref) + ' → ' + fmtPx(m.ext)], a);
+  }
+  const L = G.mv && G.mv.m.up ? G.mv : null;   // still climbing: a live tag riding on the player
+  if (L && G.s > risePeak(L.m)) riseTag(PX, yOf(G.pL) - 18, ['▲ ' + fmtMove(L.m, Math.max(0, L.p))], Math.min(1, L.t / 0.25));
   ctx.restore();
 }
 function woodPanel(x, y, w, h, r = 8) {
@@ -5822,9 +5838,11 @@ if (DEV.on && STG_ON) setTimeout(() => {
   }
   const snap = (k, W) => { const x = xK(k, W); for (const m of MOVES) if (Math.abs(xK(m.kA, W) - x) < 7) return m.kA + 3; for (const o of STG.order) if (Math.abs(xK(o.k0, W) - x) < 5) return o.k0 - 0.01; return k; };
   const at = (e) => snap(kX(e.clientX - cv2.getBoundingClientRect().left, cv2.clientWidth), cv2.clientWidth);
-  cv2.addEventListener('pointerdown', (e) => { drag = true; cv2.setPointerCapture(e.pointerId); selK = at(e); label(); draw(); });
-  cv2.addEventListener('pointermove', (e) => { if (!drag) return; selK = at(e); label(); draw(); });
-  cv2.addEventListener('pointerup', (e) => { if (!drag) return; drag = false; selK = at(e); label(); go(); });
+  const peek = () => { G.s = selK; const ln = lane(selK - 0.01); G.V = targetV(selK); G.camL = ln.mid; G.pL = ln.mid; G.vy = 0; G.camSlow = null; STG.dlg = null; G.mv = null; render(); };
+  cv2.addEventListener('pointerdown', (e) => { drag = true; cv2.setPointerCapture(e.pointerId); selK = at(e); DEV.at = selK; if (G.phase !== 'play') start(); ['pauseOv', 'overOv', 'winOv'].forEach(hide); G.paused = false; DEV.scrub = true; label(); peek(); draw(); });
+  cv2.addEventListener('pointermove', (e) => { if (!drag) return; selK = at(e); label(); peek(); draw(); });
+  const up = (e) => { if (!drag) return; drag = false; DEV.scrub = false; selK = at(e); label(); go(); };
+  cv2.addEventListener('pointerup', up); cv2.addEventListener('pointercancel', (e) => { drag = false; DEV.scrub = false; go(); });
   const go = () => { mem.selK = selK; remember(); DEV.at = selK; start(); };
   const rebuild = () => { STG.rebuild(); label(); draw(); };
   $('dvGo').onclick = go;
@@ -6004,7 +6022,7 @@ window.__G = G;
 if (BOT || Q.has('sim')) {
   window.__kOfMs = kOfMs; window.__lane = lane; window.__geo = () => ({ fudY, fudW, xOf, yOf, R, HIT, PX, ppl: ppl() }); window.__step = (n, dt = 1 / 60) => { for (let i = 0; i < n && G.phase === 'play'; i++) update(dt); };   // test harness: corridor at k, and stepping without rendering
   window.__sim = (secs) => { for (let i = 0; i < secs * 60 && G.phase === 'play'; i++) update(1 / 60); render(); return { s: +G.s.toFixed(1), date: dateAt(G.s), hearts: G.hearts, laneHits: G.laneHits, fudHits: G.fudHits, score: G.score, coins: G.coins, gates: G.gates, phase: G.phase }; };
-  window.__cfg = CONFIG; window.__start = start; window.__renderNow = () => render();
+  window.__cfg = CONFIG; window.__dc = dailyClose; window.__tv = targetV; window.__W = W; window.__CHH = () => CH_BOT - CH_TOP; window.__start = start; window.__renderNow = () => render();
   window.__closeup = (sc = 5) => {   // debug: freeze and draw the player big in the middle of the screen
     window.__freeze = true; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#2a2550'; ctx.fillRect(0, 0, VW, VH);
     ctx.setTransform(DPR * sc, 0, 0, DPR * sc, DPR * (VW / 2 - PX * sc), DPR * (VH / 2 - yOf(G.pL) * sc)); drawPlayer(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
