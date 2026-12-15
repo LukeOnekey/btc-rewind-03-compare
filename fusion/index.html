@@ -1779,7 +1779,7 @@ function buildMap() {
     const Q2 = new Map(); cell.forEach((c, j) => { const k = (j + 0.5) / R, mi = c.q.f ? -1 : mvs.findIndex(v => k <= v.kA && k >= v.kB); c.mv = mi >= 0; c.mvN = c.mv ? mvs[mi].name : null; c.st = stOf(k); const q = Q2.get(c.q) || { n: 0, mv: 0 }; q.n++; if (c.mv) q.mv++; Q2.set(c.q, q); });
     for (const [g, q] of Q2) g.wq = q.n > q.mv ? Math.max(1, (g.base * q.n - q.mv) / (q.n - q.mv)) : 1;
     const plain = new Set(['hodl', 'c312', 'last']), Wd = new Float64Array(n);   // their drop play is gone in the fusion, so nothing needs the extra seconds
-    const CONFIG_UP_SLOW = 0.8, RU = (typeof RUSH !== 'undefined' ? RUSH : []).filter(r => r.up), upAt = (k) => RU.some(r => k <= r.kA && k >= r.kB) || mvs.some(v => v.up && k <= v.kA && k >= v.kB);   // Niq 2026-12-15: the big climbs scroll 20% slower, time for super jumps
+    const CONFIG_UP_SLOW = 0.8, RU = (E.RUSH || []).filter(r => r.up), upAt = (k) => RU.some(r => k <= r.kA && k >= r.kB) || mvs.some(v => v.up && k <= v.kA && k >= v.kB);   // Niq 2026-12-15: the big climbs scroll 20% slower, time for super jumps
     cell.forEach((c, j) => { const w = 1, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : 1) * (+(SPD.st[c.st] ?? STG.stDef[c.st]) || 1) * (upAt((j + 0.5) / R) ? CONFIG_UP_SLOW : 1); Wd[j] = Math.log(w / Math.max(0.1, x)); });
     for (let pass = 0; pass < 2; pass++) { const r = 2 * R, P = new Float64Array(n + 1); for (let j = 0; j < n; j++) P[j + 1] = P[j] + Wd[j]; for (let j = 0; j < n; j++) { const a = Math.max(0, j - r), b = Math.min(n, j + r + 1); Wd[j] = (P[b] - P[a]) / (b - a); } }   // speed changes ramp over ~2 weeks each side: no sudden stretch
     for (let j = 0; j < n; j++) m[j + 1] = m[j] + Math.exp(Wd[j]) / R;
@@ -2113,13 +2113,14 @@ function wrap(c, text, max) {   // never splits a word or a number, never starts
   for (const t of tk) { if (cur && c.measureText((cur + t).trimEnd()).width > max) { L.push(cur.trimEnd()); cur = t.trimStart(); } else cur += t; } if (cur.trim()) L.push(cur.trimEnd()); return L;
 }
 STG.drawDialog = (c) => {
-  const d = STG.dlg; if (!d || E.G.phase !== 'play') return; let vw = E.VW, fs = E.SHORT ? 16 : 24, w = Math.min(vw - 24, E.MOBILE ? 420 : 640), x = Math.round(Math.min(E.MOBILE || !d.npc ? (vw - w) / 2 : vw * 0.56 - w / 2, E.SHORT ? vw - 120 - w : 1e4)), y0 = STG.fuse ? -1 : (E.G.hudBottom || E.CH_TOP) + 8, a = Math.min(1, d.t * 8, (d.life - d.t) * 8 + 0.15);
+  const d = STG.dlg; if (!d || E.G.phase !== 'play') return; const mob = STG.fuse && E.MOBILE; let vw = E.VW, fs = E.SHORT ? 16 : mob ? 16 : 24, w = Math.min(vw - 24, E.MOBILE ? 420 : 640), x = Math.round(Math.min(E.MOBILE || !d.npc ? (vw - w) / 2 : vw * 0.56 - w / 2, E.SHORT ? vw - 120 - w : 1e4)), y0 = STG.fuse ? -1 : (E.G.hudBottom || E.CH_TOP) + 8, a = Math.min(1, d.t * 8, (d.life - d.t) * 8 + 0.15);
   c.save(); c.globalAlpha = a; c.font = `${fs}px ${E.PIX}`; const lh = Math.round(fs * 1.4), nm = E.SHORT || STG.fuse ? 0 : 24, T = d.raw ? d.text : _t(d.text); let mw = w - 32, L = wrap(c, T, mw);
   for (let q = mw; L.length > 1 && q > mw * 0.55 && c.measureText(L[L.length - 1]).width < q * 0.45;) { q -= 12; const l = wrap(c, T, q); if (l.length > L.length) break; L = l; }   // no lone word or full stop on the last line
   const h = L.length * lh + 18 + nm; if (y0 < 0) y0 = E.CH_BOT - h - 10; const low = STG.fuse;
   const nid = d.id, nf = d.t < d.life * 0.8 ? 2 + Math.floor(d.t * 4) % 2 : d.t % 1.6 > 1.45 ? 1 : 0, art = nid && img('npc/' + nid);
-  if (art || (d.npc && d.npc.draw)) { const nx = x + w - 56, z = E.SHORT ? 0.7 : E.MOBILE ? 1 : 1.25, ny = (low ? y0 - 14 : y0 + h + 12 + 52 * z) + Math.sin(E.G.t * 3) * 4; c.save(); c.translate(nx, ny); c.scale(z, z); if (!spr(c, 'npc/' + nid, 4, nf, 0, 62, 124, { foot: true }) && d.npc) d.npc.draw(c, E.G.t); c.restore(); c.fillStyle = '#22304a'; c.beginPath(); if (low) { c.moveTo(nx - 12, y0 + 1); c.lineTo(nx + 8, y0 + 1); c.lineTo(nx - 2, y0 - 12); } else { c.moveTo(nx - 12, y0 + h - 1); c.lineTo(nx + 8, y0 + h - 1); c.lineTo(nx - 2, y0 + h + 12); } c.fill(); }
-  E.roundRect(x + 3, y0 + 4, w, h, 10, 'rgba(10,12,24,0.45)', null); E.roundRect(x, y0, w, h, 10, '#fffaf0', '#22304a');
+  if (art || (d.npc && d.npc.draw)) { const nx = x + w - 56, z = E.SHORT ? 0.7 : mob ? 0.75 : E.MOBILE ? 1 : 1.25, ny = (low ? y0 - 14 : y0 + h + 12 + 52 * z) + Math.sin(E.G.t * 3) * 4; c.save(); if (mob) c.globalAlpha *= 0.75; c.translate(nx, ny); c.scale(z, z); if (!spr(c, 'npc/' + nid, 4, nf, 0, 62, 124, { foot: true }) && d.npc) d.npc.draw(c, E.G.t); c.restore(); c.fillStyle = '#22304a'; c.beginPath(); if (low) { c.moveTo(nx - 12, y0 + 1); c.lineTo(nx + 8, y0 + 1); c.lineTo(nx - 2, y0 - 12); } else { c.moveTo(nx - 12, y0 + h - 1); c.lineTo(nx + 8, y0 + h - 1); c.lineTo(nx - 2, y0 + h + 12); } c.fill(); }
+  if (mob) E.roundRect(x, y0, w, h, 10, 'rgba(255,250,240,0.62)', 'rgba(34,48,74,0.5)');   // Niq 2026-12-15: phones: smaller words on a see-through card, so the lower band shows through
+  else { E.roundRect(x + 3, y0 + 4, w, h, 10, 'rgba(10,12,24,0.45)', null); E.roundRect(x, y0, w, h, 10, '#fffaf0', '#22304a'); }
   c.textAlign = 'left'; c.textBaseline = 'alphabetic'; let y = y0 + 12; if (!E.SHORT && !STG.fuse) { c.font = `16px ${E.PIX}`; c.fillStyle = '#b0641a'; c.fillText(_t(d.who), x + 16, y + 12); y += nm; } c.font = `${fs}px ${E.PIX}`; c.fillStyle = '#22304a'; L.forEach((l, i) => c.fillText(l, x + 16, y + fs * 0.9 + i * lh)); c.restore();
 };
 
@@ -6259,7 +6260,7 @@ if (Q.has('prof')) { window.__CFG = CONFIG; window.__PROF = {}; const W = (n, f)
   try { if (typeof update === 'function') update = W('update', update); } catch (e) {}
   try { if (typeof posterize === 'function') posterize = W('posterize', posterize); } catch (e) {}
 }
-if (STG_ON) STG.bind({ MOVES, closeAt: dayClose, MRES, get CH() { return CH_BOT - CH_TOP; }, get CH_BOT() { return CH_BOT; }, cOf, kC, SC, kAtX, targetV, setMap: (m) => { CMAP = m; scS = NaN; }, get PXW() { return PXW; }, get HSC() { return HSC; }, G, CONFIG, BOT, END_K, PIX, kOf, xOf, yOf, Lof, lane, camera, hurt, sfx, drawGates, buzz, burst, pxText, roundRect, win, drawPlayer, wrap: wrapText,
+if (STG_ON) STG.bind({ MOVES, RUSH, closeAt: dayClose, MRES, get CH() { return CH_BOT - CH_TOP; }, get CH_BOT() { return CH_BOT; }, cOf, kC, SC, kAtX, targetV, setMap: (m) => { CMAP = m; scS = NaN; }, get PXW() { return PXW; }, get HSC() { return HSC; }, G, CONFIG, BOT, END_K, PIX, kOf, xOf, yOf, Lof, lane, camera, hurt, sfx, drawGates, buzz, burst, pxText, roundRect, win, drawPlayer, wrap: wrapText,
   priceAt: (k) => realClose(dayMs(k)), realAt: (k) => realClose(dayMs(k)), beep: (f, d = 0.15, type = 'square', v = 0.03) => { if (G.music) tone(f, ac().currentTime, d, type, v); }, mute: (on) => { if (master && G.music) master.gain.value = on ? 0 : 0.55; },
   get VW() { return VW; }, get VH() { return VH; }, get PX() { return PX; }, get R() { return R; }, get PHYS() { return PHYS; }, get MOBILE() { return MOBILE; }, get SHORT() { return SHORT; }, get CH_TOP() { return CH_TOP; }, get CH_BOT() { return CH_BOT; }, get VOL_BOT() { return VOL_BOT; } });
 requestAnimationFrame(frame);
