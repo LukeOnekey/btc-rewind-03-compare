@@ -3811,27 +3811,23 @@ function drawLaneDay() {
 }
 // 轨道做差：白线 + difference，等于把线下面的像素取反，所以不管背景亮还是暗都看得见（只有正好 50% 灰时反差最小）
 // 航道上的价格：每 priceTagEvery 周在上轨上方立一个牌子，写那一周的收盘价，跟着航道一起滚动，自己不动
+const TAGK = { key: null, set: null };
 function drawLanePrices() {
   const every = Math.round(CONFIG.priceTagEvery); if (!every || G.phase === 'title') return;
   const kR = Math.max(0, Math.floor(kAtX(VW + 60))), kL = Math.min(N - 1, Math.ceil(kAtX(-60)));
   ctx.save(); ctx.font = `${MOBILE ? 26 : 32}px ${PIX}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const yr = (k) => new Date(dayMs(k)).getUTCFullYear(); let lastX = null;
+  if (FUSE) { const gap = (MOBILE ? 170 : 240) / PXW, key = cOf(0) + '|' + gap; if (TAGK.key !== key) { TAGK.key = key; TAGK.set = new Set(); let last = null; const mo = (q) => new Date(dayMs(q)).getUTCMonth();
+    for (let k = N - 2; k >= 0; k--) { if (mo(k) === mo(k + 1) || mo(k) % 3) continue; if (last != null && cOf(last) - cOf(k) < gap) continue; last = k; TAGK.set.add(k); } } }
   for (let k = kR; k <= kL; k++) {
-    const mo = (q) => new Date(dayMs(q)).getUTCMonth(); if (k + 1 >= N || (FUSE ? mo(k) === mo(k + 1) || mo(k) % 3 : yr(k) === yr(k + 1))) continue; if (FUSE && lastX != null && lastX - xOf(k) < (MOBILE ? 170 : 240)) continue; lastX = xOf(k);   // fusion: every quarter, not closer than 240 px. 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
+    const mo = (q) => new Date(dayMs(q)).getUTCMonth(); if (k + 1 >= N || (FUSE ? !TAGK.set.has(k) : yr(k) === yr(k + 1))) continue;   // fusion: every quarter, not closer than 240 px. 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
     const x = xOf(k), y = yOf(lane(k).up), t = fmtPrice(W[k].c), w = ctx.measureText(t).width + 28;
-    if (FUSE && MOVES.some(m => m.up && G.s <= risePeak(m) && Math.abs(xOf(m.kP) - x) < 200)) continue;
     const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;   // 从屏幕边缘淡入，不会被切半个
     ctx.globalAlpha = a;
     const h = MOBILE ? 38 : 46;
     let edge = y; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) edge = Math.min(edge, yOf(lane(kAtX(xx)).up));   // 牌子整个宽度下面的航道上沿取最高处，牌子放在它上面，不压进航道
     let top = edge - 12 - h, pole = [top + h, y - top - h];
-    const blocked = (t) => t < 4 || (CONFIG.uiCenterHud && t < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300)) || (FUSE && STG.dlg && t < (MOBILE ? 300 : 250) && Math.abs(x - VW / 2) < (MOBILE ? VW : 360));
-    if (blocked(top)) {   // fusion: no room above the upper line (or the NPC box is there): the tag hangs just under the upper line, never on the lower one
-      if (!FUSE) continue;
-      let eb = y; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) eb = Math.max(eb, yOf(lane(kAtX(xx)).up));
-      top = Math.max(eb + 12, 8); if (blocked(top)) top = Math.max(top, (STG.dlg && Math.abs(x - VW / 2) < (MOBILE ? VW : 360) ? (MOBILE ? 300 : 250) : G.hudBottom || 130) + 6);
-      if (top + h > VOL_BOT - 6) continue; pole = y < top ? [Math.max(y, 0), top - Math.max(y, 0)] : [top + h, 0];
-    }
+    if (!FUSE && (top < 4 || (CONFIG.uiCenterHud && top < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300)))) continue;   // fusion: always right above the upper line, whatever is on screen
     ctx.fillStyle = 'rgba(18,20,34,0.85)'; ctx.fillRect(x - 1, pole[0], 2, pole[1]);   // 竖杆从牌子连到航道边
     roundRect(x - w / 2, top, w, h, h / 2, 'rgba(18,20,34,0.85)', 'rgba(255,255,255,0.45)');
     ctx.fillStyle = '#ffd27a'; ctx.fillText(t, x, top + h / 2 + 1);
@@ -5251,10 +5247,8 @@ function risePeak(m) { if (m.kP == null) { const A = Date.parse(m.a + 'T00:00:00
 function riseTag(x, y, lines, a) {
   const h = MOBILE ? 38 : 46, f1 = `${MOBILE ? 26 : 32}px ${PIX}`, f2 = `${MOBILE ? 15 : 18}px ${PIX}`;
   ctx.font = f1; let w = ctx.measureText(lines[0]).width; if (lines[1]) { ctx.font = f2; w = Math.max(w, ctx.measureText(lines[1]).width); } w += 28;
-  const H = lines[1] ? h + (MOBILE ? 18 : 22) : h; x = clamp(x, w / 2 + 8, VW - w / 2 - 8);
-  const blocked = (t) => t < 8 || (t < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300)) || (STG.dlg && t < (MOBILE ? 300 : 250) && Math.abs(x - VW / 2) < (MOBILE ? VW : 360) + w / 2);
+  const H = lines[1] ? h + (MOBILE ? 18 : 22) : h;;
   let top = y - 26 - H, pole = [top + H, y - top - H - 6];
-  if (blocked(top)) { top = Math.max(y + 26, 8); if (blocked(top)) top = (STG.dlg && Math.abs(x - VW / 2) < (MOBILE ? VW : 360) + w / 2 ? (MOBILE ? 300 : 250) : G.hudBottom || 130) + 6; pole = y < top ? [Math.max(0, y), top - Math.max(0, y)] : [top + H, 0]; if (top + H > VOL_BOT - 6) return; }
   ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(18,20,34,0.85)'; ctx.fillRect(x - 1, pole[0], 2, pole[1]);
   roundRect(x - w / 2, top, w, H, h / 2, 'rgba(18,20,34,0.85)', 'rgba(75,227,154,0.85)');
