@@ -2325,20 +2325,21 @@ STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold
     const up = gt - top >= bot - gb, y0 = up ? top : gb + lip, y1 = up ? gt - lip : bot, cjk = /[一-鿿]/.test(s);
     if (cjk) { const ch = [...s.replace(/\s+/g, '')], lh = fs * 1.1, n = Math.min(ch.length, Math.floor((y1 - y0 - 8) / lh)); if (n < 1) return; const ys = up ? y1 - 6 - n * lh : y0 + 6; for (let i = 0; i < n; i++) { const yy = ys + (i + 0.5) * lh; c.strokeText(ch[i], x, yy); c.fillText(ch[i], x, yy); } }
     else { const yy = up ? y1 - 8 - c.measureText(s).width / 2 : y0 + 8 + c.measureText(s).width / 2; c.save(); c.translate(x, yy); c.rotate(-Math.PI / 2); c.strokeText(s, 0, 0); c.fillText(s, 0, 0); c.restore(); } };
-  // one gate: q from a date, c = middle of the gap (0.38 to 0.62 of the lane), g = 0.29 like the doors; after you pass it the gap shuts in 0.11 s with a clang
-  const GATE = (S, d, c, name, col) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: name, draw: PIPE(S, name, col),
+  // one gate: q from a date, c = middle of the gap, g = 0.29 like the doors; after you pass it the gap shuts in 0.11 s with a clang. label: on the block; why: on the result card
+  const GATE = (S, d, c, label, why, col) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why, draw: PIPE(S, label, col),
     pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); };
-  // same count per stage as before, so the map editor's moves and deletes still point at the right gate
-  const ERA = { bubble1: ['被盗空的保险柜', '#8a94a6', [['2011-05-01', 0.6], ['2011-08-01', 0.42]]],
-    rally13: ['卡死的交易所', '#3a7bd5', [['2013-03-10', 0.56], ['2013-06-01', 0.44]]],
-    hodl: ['央行禁令', '#c8282e', [['2013-12-10', 0.5]]],
-    bear18: ['论斤卖的矿机', '#5b6472', [['2018-02-15', 0.62], ['2018-05-01', 0.54], ['2018-07-20', 0.46], ['2018-10-10', 0.38]]],
-    c312: ['熔断的闸门', '#d9a91c', [['2020-03-16', 0.47]]],
-    defi: ['跑路的资金池', '#2e7fd6', [['2020-08-01', 0.58]]],
-    luna: ['印不完的 LUNA', '#c79a1e', [['2022-05-25', 0.5]]],
-    meme: ['爆仓线', '#e0444c', [['2025-05-15', 0.6], ['2025-08-01', 0.42], ['2025-10-08', 0.55]]],
-    y2026: ['量子打击', '#169bb8', [['2026-04-01', 0.4], ['2026-07-01', 0.6], ['2026-10-01', 0.5]]] };
-  STG.extra = {}; for (const id in ERA) { const [name, col, at] = ERA[id]; STG.extra[id] = (S) => at.forEach(([d, c]) => GATE(S, d, c, name, col)); }
+  // Niq 2026-12-15: gates only where the lane is flat (pipe-wide drop under 20 px, lane at least 170 px, no fall / dodge / pick-up nearby), each on a real event of that moment.
+  // Most are a door that shut on people's money, like Mt.Gox: the gap is the way out before it closes. Dates are the event's, or the nearest flat day after it
+  const SHUT = '#8a94a6', LAW = '#c8282e', FULL = '#d98c1c', LEV = '#e0444c';
+  const ERA = {
+    y2012: [['2012-05-11', 0.5, 'Bitcoinica 被黑', '被黑关停的 Bitcoinica', SHUT], ['2012-08-20', 0.55, '储蓄信托停兑', '停止兑付的比特币储蓄信托', SHUT]],
+    rally13: [['2013-05-14', 0.5, 'Mt.Gox 账户被封', '被美国查封的 Mt.Gox 账户', LAW]],
+    flat: [['2016-03-02', 0.5, '1MB 区块塞满', '塞满的 1MB 区块', FULL], ['2016-08-13', 0.45, 'Bitfinex 被盗', '暂停提币的 Bitfinex', SHUT]],
+    bear18: [['2018-06-20', 0.5, 'Bithumb 被盗', '暂停提币的 Bithumb', SHUT]],
+    y2019: [['2019-02-05', 0.5, 'QuadrigaCX 钱包打不开', '没人能打开的 QuadrigaCX 钱包', SHUT], ['2019-07-16', 0.5, 'Libra 听证会', '拦下 Libra 的国会', LAW]],
+    y2023: [['2023-09-05', 0.5, 'SEC 推迟 ETF', '一拖再拖的 ETF 审批', LAW]],
+    meme: [['2025-05-30', 0.5, '40 倍多单爆仓', '40 倍杠杆的爆仓线', LEV]] };   // 2026: Binance paused withdrawals after its October hack, but the lane is steep for three weeks around it, so no gate
+  STG.extra = {}; for (const id in ERA) STG.extra[id] = (S) => ERA[id].forEach(([d, c, label, why, col]) => GATE(S, d, c, label, why, col));
 }
 STG.mk = { door: (S, q, c) => { let sh = null; S.gate({ q, w: 54 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '关上的提款门', draw: shutters(S), pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); },
   wick: (S, q, c) => wick(S, q, c), rock: (S, q, f, i) => S.put({ q, f, r: 24 * z(S), why: '障碍', draw: rubble(S, i, 24 * z(S)) }), heart: (S, q, f) => S.heart(q, f, 'red') };   // map editor: things it can add
