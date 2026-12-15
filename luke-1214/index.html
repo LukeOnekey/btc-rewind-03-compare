@@ -2281,7 +2281,7 @@ function emit(name, more = {}) {
 }
 function start() {
   ['startOv', 'overOv', 'winOv', 'pauseOv'].forEach(hide); G.paused = false; setPauseBtn(false);
-  const st = Q.get('start') || window.START_AT, sk = st ? kOf(st.length === 4 ? st + '-01-01' : st) : END_K;   // debug: ?start=2020 / 2020-06-01
+  const st = window.START_AT || Q.get('start'), sk = st ? kOf(st.length === 4 ? st + '-01-01' : st) : END_K;   // debug: ?start=2020 / 2020-06-01
   resetRun(Number.isFinite(sk) ? clamp(sk, 1, END_K) : END_K);
   if (typeof V6 !== 'undefined') { V6.st = {}; V6.pst = {}; for (const k of Object.keys(V6.gone || {})) { delete V6.gone[k]; if (V6.get) V6.get(k); } }   // a new run: every chapter's actors start over now, and sheets the last run let go load again before they are needed (not in the middle of a chapter change)
   if (V6.show) V6.show();
@@ -4917,7 +4917,7 @@ function goHome() {
 }
 document.querySelectorAll('.homeBtn').forEach(b => b.onclick = goHome);
 document.getElementById('resumeBtn').onclick = togglePause;
-document.getElementById('startBtn').onclick = startWhenReady;
+document.getElementById('startBtn').onclick = startWhenReady; window.__go = () => (G.phase === 'play' ? start : startWhenReady)();
 // one tap starts (Niq): anywhere on the title screen that isn't a control — space/arrow keys already did
 document.getElementById('startOv').addEventListener('click', (e) => { if (G.phase !== 'title' || e.target.closest('button,input,textarea,select,details,summary,a,label')) return; startWhenReady(); });
 document.getElementById('againBtn').onclick = start;
@@ -5206,5 +5206,13 @@ if (BOT || Q.has('sim')) {
 }
 })();
 </script>
+<div id="startBar" style="position:fixed;left:8px;bottom:8px;z-index:99999;display:flex;gap:8px;align-items:center;background:rgba(10,10,20,.82);color:#fff;font:13px/1 -apple-system,sans-serif;padding:6px 10px;border-radius:8px">
+<span>起点</span><input id="sbR" type="range" min="0" max="215" step="1" style="width:320px"><b id="sbL" style="min-width:64px">2009-01</b><button id="sbGo" style="font:13px sans-serif;padding:4px 10px;cursor:pointer">从这里飞</button></div>
+<script>(function(){const r=document.getElementById('sbR'),L=document.getElementById('sbL'),Qs=new URLSearchParams(location.search),m0=2009*12;
+const lab=v=>{const m=m0+(+v);return Math.floor(m/12)+'-'+String(m%12+1).padStart(2,'0');};
+const st=Qs.get('start');if(st){const y=+st.slice(0,4),mo=st.length>=7?+st.slice(5,7)-1:0;r.value=Math.max(0,Math.min(215,y*12+mo-m0));}else r.value=0;
+const upd=()=>{L.textContent=lab(r.value);};r.oninput=upd;upd();
+['pointerdown','touchstart','click','keydown'].forEach(e=>document.getElementById('startBar').addEventListener(e,ev=>ev.stopPropagation()));
+document.getElementById('sbGo').onclick=()=>{window.START_AT=lab(r.value)+'-01';window.__go();r.blur();};})();</script>
 </body>
 </html>
