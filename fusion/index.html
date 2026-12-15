@@ -1904,7 +1904,7 @@ function steer(S, dt) {
   P.x = clamp(P.x, r + 4, E.VW - r - 4); const l = E.lane(E.kAtX(P.x)), a = S.area, t = Math.max(a.y0 + r, E.yOf(l.up) + r), b = Math.min(a.y1 - r, E.yOf(l.lo) - r); P.y = t < b ? clamp(P.y, t, b) : (t + b) / 2;   // the lines only hold him in here, they never hurt
   if (STG.fuse) for (const g of S.obs) { if (!g.gate || g.gone || g.x == null || g.t == null) continue; const hw = g.w / 2 + E.R * 0.35, top = g.t + E.R * 0.55, bot = g.b - E.R * 0.55; if (Math.abs(P.x - g.x) >= hw || (P.y >= top && P.y <= bot)) continue;   // fusion: a gate is solid while you steer too: inside it only the gap, from the side it stops you
     if (Math.abs(x0 - g.x) < hw && top < bot) P.y = clamp(P.y, top, bot); else P.x = x0 <= g.x ? g.x - hw : g.x + hw;
-    if (!(g.bump > S.age)) { g.bump = S.age + 0.6; g.hit = true; S.hit(g.why); } }
+    if (!g.past && !(g.bump > S.age)) { g.bump = S.age + 0.6; g.hit = true; S.hit(g.why); } }   // Niq 2026-12-15: a gate you are through still stops you if you steer back into it, but it no longer costs a heart
   if (S.q > STG.cur.dg[1] - 0.9) P.x += (E.PX - P.x) * Math.min(1, dt * 5);   // back to his usual place as the lane closes
   STG.ox = P.x - E.PX;
 }
@@ -2402,7 +2402,7 @@ STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold
     y2019: [['2019-02-05', 0.5, '2019 大厂发币', '2019 年的大厂发币', '#3a7bd5'], ['2019-07-16', 0.5, '2019 大厂发币', '2019 年的大厂发币', '#3a7bd5']],
     nft: [['2022-02-10', 0.5, '2021 NFT 猴子', '2021 年的 NFT 猴子', '#9b59b6']],
     y2023: [['2023-09-05', 0.5, '2023 华尔街进场', '2023 年的华尔街', '#2f3b52']],
-    ftx: [['2022-10-10', 0.55, '2022 FTX 暴雷', '2022 年的 FTX 暴雷', '#1f9bd7', 0.14], ['2022-12-12', 0.42, '2022 FTX 暴雷', '2022 年的 FTX 暴雷', '#1f9bd7', 0.14], ['2023-02-14', 0.56, '2022 FTX 暴雷', '2022 年的 FTX 暴雷', '#1f9bd7', 0.14]],   // Niq 2026-12-15: instead of the "提款失败 / 资产没问题" cards; the lane is open here, so a narrower gap (~180 px)
+    ftx: [['2022-07-17', 0.56], ['2022-09-26', 0.41], ['2022-12-06', 0.74], ['2023-02-06', 0.25], ['2023-04-03', 0.37]].map(([d, c]) => [d, c, '2022 FTX 暴雷', '2022 年的 FTX 暴雷', '#1f9bd7', 0.16]),   // Niq 2026-12-15: an S through the FTX year, on screen gap high, low, high, low, high. This stretch is steered (dodge), not flapped: the gates are ~0.95 s apart so a phone has 0.25-0.4 s of open strip between two pipes; c also offsets how the lane drifts on screen (measured)
   meme: [['2025-06-04', 0.5, '2025 Meme 币', '2025 年的 Meme 币', '#e0444c']] };
   STG.extra = {}; for (const id in ERA) STG.extra[id] = (S) => ERA[id].forEach(([d, c, label, why, col, g0]) => GATE(S, d, c, label, why, col, g0, id));
 }
