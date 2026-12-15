@@ -2364,10 +2364,21 @@ STG.reg('meme', { auto: (S) => S.data.t0 != null && S.age - S.data.t0 < (STG.fus
 // the last weeks: 3 days, down 28%, and then home. Nothing to dodge this time: hands off, hold. Every tap on the way down is a sale
 STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold: '手一抖，卖在了最低点' });
 // ---------- fusion: one obstacle per era, Flappy-Bird style (Niq 2026-12-15): a block above, a block below, one gap of the withdrawal door's size.
-// Once you are through it slams shut like the doors. Placeholder art for now: a flat block with its name on it; the real pictures come later
+// Once you are through it slams shut like the doors. The art is in stg/gates/<era>/ (body, cap); the flat block with its name is only what shows until it has loaded
 { const FONT = '"UnifontPx","PingFang SC",monospace';
   // the pair hugs the lane: column by column, the top block runs from that column's lane top to the gap, the bottom block from the gap to its lane bottom
-  const PIPE = (S, name, col) => (c, x, t, gt, gb, b, ob) => { const w = ob.w, k = Math.max(1, z(S)), st = Math.max(2, Math.round(2 * k)), x0 = Math.round(x - w / 2); let top = 1e9, bot = -1e9;
+  // the art (Codex V22, 2026-12-15): body.png tiles up and down, upright in both blocks; cap.png is the mouth at each end of the gap, turned over on the top block (not 2013's: its arrows must point up)
+  const PIPE = (S, name, col, id) => { const flat = PIPE0(S, name, col); return (c, x, t, gt, gb, b, ob) => { const w = ob.w, bh = w * 3, k = 'gates/' + id + '/';
+    let top = 1e9, bot = -1e9; const st = Math.max(2, Math.round(2 * Math.max(1, z(S)))), x0 = Math.round(x - w / 2); c.save(); c.beginPath();
+    for (let xx = x0; xx < x0 + w; xx += st) { const l = S.ln(ob.q + (xx + st / 2 - x) / S.V), ww = Math.min(st, x0 + w - xx) + 0.5; top = Math.min(top, l.y0); bot = Math.max(bot, l.y1); if (gt > l.y0) c.rect(xx, l.y0, ww, gt - l.y0); if (l.y1 > gb) c.rect(xx, gb, ww, l.y1 - gb); }
+    c.clip(); let ok = true;
+    for (let y = gt; y > top - 2 && ok; y -= bh - 1) ok = S.spr(c, k + 'body', 1, 0, x, y - bh / 2, bh, { w });
+    for (let y = gb; y < bot + 2 && ok; y += bh - 1) ok = S.spr(c, k + 'body', 1, 0, x, y + bh / 2, bh, { w });
+    c.restore(); if (!ok) return flat(c, x, t, gt, gb, b, ob);   // not loaded yet: the flat block
+    const cw = w * 260 / 216, ch = w * 80 / 216;
+    if (gt - ch > top - 1) S.spr(c, k + 'cap', 1, 0, x, gt - ch / 2, ch, id === 'rally13' ? { w: cw } : { w: cw, rot: Math.PI });
+    if (gb + ch < bot + 1) S.spr(c, k + 'cap', 1, 0, x, gb + ch / 2, ch, { w: cw }); }; };
+  const PIPE0 = (S, name, col) => (c, x, t, gt, gb, b, ob) => { const w = ob.w, k = Math.max(1, z(S)), st = Math.max(2, Math.round(2 * k)), x0 = Math.round(x - w / 2); let top = 1e9, bot = -1e9;
     for (let xx = x0; xx < x0 + w; xx += st) { const l = S.ln(ob.q + (xx + st / 2 - x) / S.V), ww = Math.min(st, x0 + w - xx); top = Math.min(top, l.y0); bot = Math.max(bot, l.y1);
       c.fillStyle = col; if (gt > l.y0) c.fillRect(xx, l.y0, ww, gt - l.y0); if (l.y1 > gb) c.fillRect(xx, gb, ww, l.y1 - gb);
       const edge = xx === x0 || xx + st >= x0 + w; c.fillStyle = edge ? '#0b0b10' : 'rgba(255,255,255,0.22)'; if (edge || xx < x0 + w * 0.22) { if (gt > l.y0) c.fillRect(xx, l.y0, ww, gt - l.y0); if (l.y1 > gb) c.fillRect(xx, gb, ww, l.y1 - gb); } }
@@ -2377,7 +2388,7 @@ STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold
     if (cjk) { const ch = [...s.replace(/\s+/g, '')], lh = fs * 1.1, n = Math.min(ch.length, Math.floor((y1 - y0 - 8) / lh)); if (n < 1) return; const ys = up ? y1 - 6 - n * lh : y0 + 6; for (let i = 0; i < n; i++) { const yy = ys + (i + 0.5) * lh; c.strokeText(ch[i], x, yy); c.fillText(ch[i], x, yy); } }
     else { const yy = up ? y1 - 8 - c.measureText(s).width / 2 : y0 + 8 + c.measureText(s).width / 2; c.save(); c.translate(x, yy); c.rotate(-Math.PI / 2); c.strokeText(s, 0, 0); c.fillText(s, 0, 0); c.restore(); } };
   // one gate: q from a date, c = middle of the gap, g = 0.29 like the doors; after you pass it the gap shuts in 0.11 s with a clang. label: on the block; why: on the result card
-  const GATE = (S, d, c, label, why, col, g0 = 0.29) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? g0 : g0 * Math.max(0, 1 - (S.age - sh) / 0.11), why, draw: PIPE(S, label, col),
+  const GATE = (S, d, c, label, why, col, g0 = 0.29, id) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? g0 : g0 * Math.max(0, 1 - (S.age - sh) / 0.11), why, draw: PIPE(S, label, col, id),
     pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); };
   // Niq 2026-12-15: gates only where the lane is flat (pipe-wide drop about 30 px at most in flight, lane at least 170 px, no fall / dodge / pick-up nearby).
   // Each gate is dressed as the theme of its period, nothing obscure: the art team draws one top block and one bottom block per period (prompts: 闸门素材prompt.md)
@@ -2391,13 +2402,13 @@ STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold
     y2023: [['2023-09-05', 0.5, '2023 华尔街进场', '2023 年的华尔街', '#2f3b52']],
     ftx: [['2022-10-10', 0.55, '2022 FTX 暴雷', '2022 年的 FTX 暴雷', '#1f9bd7', 0.14], ['2022-12-12', 0.42, '2022 FTX 暴雷', '2022 年的 FTX 暴雷', '#1f9bd7', 0.14], ['2023-02-14', 0.56, '2022 FTX 暴雷', '2022 年的 FTX 暴雷', '#1f9bd7', 0.14]],   // Niq 2026-12-15: instead of the "提款失败 / 资产没问题" cards; the lane is open here, so a narrower gap (~180 px)
   meme: [['2025-06-04', 0.5, '2025 Meme 币', '2025 年的 Meme 币', '#e0444c']] };
-  STG.extra = {}; for (const id in ERA) STG.extra[id] = (S) => ERA[id].forEach(([d, c, label, why, col, g0]) => GATE(S, d, c, label, why, col, g0));
+  STG.extra = {}; for (const id in ERA) STG.extra[id] = (S) => ERA[id].forEach(([d, c, label, why, col, g0]) => GATE(S, d, c, label, why, col, g0, id));
 }
 STG.mk = { door: (S, q, c) => { let sh = null; S.gate({ q, w: 54 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '关上的提款门', draw: shutters(S), pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); },
   wick: (S, q, c) => wick(S, q, c), rock: (S, q, f, i) => S.put({ q, f, r: 24 * z(S), why: '障碍', draw: rubble(S, i, 24 * z(S)) }), heart: (S, q, f) => S.heart(q, f, 'red') };   // map editor: things it can add
 })();
 </script>
-<script>window.STG_ART={"c312/floor": "stg/c312/floor.webp", "defi/chef": "stg/defi/chef.webp", "defi/sushi": "stg/defi/sushi.webp", "defi/unicorn": "stg/defi/unicorn.webp", "defi/yam": "stg/defi/yam.webp", "doge/mount": "stg/doge/mount.webp", "doge/needle": "stg/doge/needle.webp", "etf/friends": "stg/etf/friends.webp", "ftx/ftt": "stg/ftx/ftt.webp", "ftx/key": "stg/ftx/key.webp", "ftx/popup": "stg/ftx/popup.webp", "ftx/post": "stg/ftx/post.webp", "genesis/block": "stg/genesis/block.webp", "genesis/monitor": "stg/genesis/monitor.webp", "genesis/post": "stg/genesis/post.webp", "gox/lamp": "stg/gox/lamp.webp", "gox/shutter": "stg/gox/shutter.webp", "hodl/debris": "stg/hodl/debris.webp", "ico/rain": "stg/ico/rain.webp", "ico/stamp": "stg/ico/stamp.webp", "luna/coins": "stg/luna/coins.webp", "luna/platform": "stg/luna/platform.webp", "luna/printer": "stg/luna/printer.webp", "meme/boom": "stg/meme/boom.webp", "meme/life": "stg/meme/life.webp", "meme/prez": "stg/meme/prez.webp", "nft/frames": "stg/nft/frames.webp", "nft/heads": "stg/nft/heads.webp", "npc/banker": "stg/npc/banker.webp", "npc/coder": "stg/npc/coder.webp", "npc/farmer": "stg/npc/farmer.webp", "npc/flyer": "stg/npc/flyer.webp", "npc/forum": "stg/npc/forum.webp", "npc/gallery": "stg/npc/gallery.webp", "npc/hodler": "stg/npc/hodler.webp", "npc/miner": "stg/npc/miner.webp", "npc/newbie": "stg/npc/newbie.webp", "npc/operator": "stg/npc/operator.webp", "npc/protester": "stg/npc/protester.webp", "npc/queuer": "stg/npc/queuer.webp", "npc/satoshi": "stg/npc/satoshi.webp", "npc/shiba": "stg/npc/shiba.webp", "npc/trader": "stg/npc/trader.webp", "pizza/bag": "stg/pizza/bag.webp", "pizza/pizza": "stg/pizza/pizza.webp", "tail": "stg/tail.webp"};</script>
+<script>window.STG_ART={"c312/floor": "stg/c312/floor.webp", "defi/chef": "stg/defi/chef.webp", "defi/sushi": "stg/defi/sushi.webp", "defi/unicorn": "stg/defi/unicorn.webp", "defi/yam": "stg/defi/yam.webp", "doge/mount": "stg/doge/mount.webp", "doge/needle": "stg/doge/needle.webp", "etf/friends": "stg/etf/friends.webp", "ftx/ftt": "stg/ftx/ftt.webp", "ftx/key": "stg/ftx/key.webp", "ftx/popup": "stg/ftx/popup.webp", "ftx/post": "stg/ftx/post.webp", "genesis/block": "stg/genesis/block.webp", "genesis/monitor": "stg/genesis/monitor.webp", "genesis/post": "stg/genesis/post.webp", "gox/lamp": "stg/gox/lamp.webp", "gox/shutter": "stg/gox/shutter.webp", "hodl/debris": "stg/hodl/debris.webp", "ico/rain": "stg/ico/rain.webp", "ico/stamp": "stg/ico/stamp.webp", "luna/coins": "stg/luna/coins.webp", "luna/platform": "stg/luna/platform.webp", "luna/printer": "stg/luna/printer.webp", "meme/boom": "stg/meme/boom.webp", "meme/life": "stg/meme/life.webp", "meme/prez": "stg/meme/prez.webp", "nft/frames": "stg/nft/frames.webp", "nft/heads": "stg/nft/heads.webp", "npc/banker": "stg/npc/banker.webp", "npc/coder": "stg/npc/coder.webp", "npc/farmer": "stg/npc/farmer.webp", "npc/flyer": "stg/npc/flyer.webp", "npc/forum": "stg/npc/forum.webp", "npc/gallery": "stg/npc/gallery.webp", "npc/hodler": "stg/npc/hodler.webp", "npc/miner": "stg/npc/miner.webp", "npc/newbie": "stg/npc/newbie.webp", "npc/operator": "stg/npc/operator.webp", "npc/protester": "stg/npc/protester.webp", "npc/queuer": "stg/npc/queuer.webp", "npc/satoshi": "stg/npc/satoshi.webp", "npc/shiba": "stg/npc/shiba.webp", "npc/trader": "stg/npc/trader.webp", "pizza/bag": "stg/pizza/bag.webp", "pizza/pizza": "stg/pizza/pizza.webp", "tail": "stg/tail.webp", "gates/bear18/body": "stg/gates/bear18/body.webp", "gates/bear18/cap": "stg/gates/bear18/cap.webp", "gates/flat/body": "stg/gates/flat/body.webp", "gates/flat/cap": "stg/gates/flat/cap.webp", "gates/meme/body": "stg/gates/meme/body.webp", "gates/meme/cap": "stg/gates/meme/cap.webp", "gates/nft/body": "stg/gates/nft/body.webp", "gates/nft/cap": "stg/gates/nft/cap.webp", "gates/rally13/body": "stg/gates/rally13/body.webp", "gates/rally13/cap": "stg/gates/rally13/cap.webp", "gates/y2012/body": "stg/gates/y2012/body.webp", "gates/y2012/cap": "stg/gates/y2012/cap.webp", "gates/y2019/body": "stg/gates/y2019/body.webp", "gates/y2019/cap": "stg/gates/y2019/cap.webp", "gates/y2023/body": "stg/gates/y2023/body.webp", "gates/y2023/cap": "stg/gates/y2023/cap.webp"};</script>
 <script>/* fusion: fetch every stage prop / NPC image at page load; the start button waits for them (startWhenReady) */
 window.SPR = (() => { const A = window.STG_ART || {}, ks = Object.keys(A), st = { n: ks.length, done: 0 }; ks.forEach(k => { const im = new Image(); im.onload = im.onerror = () => { st.done++; }; im.src = A[k]; }); return st; })();
 </script>
@@ -3274,7 +3285,7 @@ function update(dt) {
     if (G.superReq) {
       G.superReq = false; G.superFx = 0.7; G.cd = C.flapCooldown; G.lastFlapT = G.t; G.lastFlapR = G.runTime; G.puff = 0.3;
       const big = STG_ON && STG.climb(); if (big && !FUSE) { STG.rush = 0.6; G.superFx = 0.7; G.shake = Math.max(G.shake || 0, 0.25); if (STG.S.rise > 0) STG.thrust = 0.6; } G.superN = G.t - (G.superAt ?? -9) < 1.7 && G.t > G.superAt ? Math.min(4, (G.superN || 0) + 1) : 0; G.superAt = G.t;   // one after another: the leverage goes up
-      G.vy = -C.flap * PHYS * Math.sqrt(big && !FUSE ? 3 : C.superMul) * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1; if (G.beh) G.beh.supers++;
+      G.vy = -C.flap * PHYS * Math.sqrt(big && !FUSE ? 3 : FUSE && G.s <= kOfMs(Date.UTC(2020, 7, 1)) && G.s >= kOfMs(Date.UTC(2021, 4, 1)) ? 7 : C.superMul) /* Niq 2026-12-15: the Aug 2020 - Apr 2021 bull run: super jump 7x */ * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1; if (G.beh) G.beh.supers++;
       sfx('gate'); buzz(25); burst(PX, yOf(G.pL), '#ffd27a', 40, 420);
       for (let i = 0; i < 28; i++) G.parts.push({ x: PX - 10 + rand(-6, 6), y: yOf(G.pL) + 12, vx: rand(-60, 60), vy: rand(260, 520), life: rand(0.35, 0.7), t: 0, color: Math.random() < 0.5 ? '#fff3c4' : '#ffb03a', r: rand(2.5, 5), glow: true });
     } else if (G.cd <= 0) {
@@ -5530,6 +5541,11 @@ function drawHUD() {
     const fs = SHORT ? 32 : MOBILE ? 42 : 60, lf = SHORT ? 16 : MOBILE ? 24 : 32, bh = lf + (SHORT ? 10 : 14); ctx.font = `${fs}px ${PIX}`; let y = SAFE.t + (SHORT ? 6 : MOBILE ? 12 : 14) + fs, ymx = cx;
     const row = SHORT ? Math.round(ctx.measureText(ym).width) : 0;   // 横屏手机：年月和章节名并排一行，不再往下占三行
     if (SHORT && !STG_ON) { ctx.font = `${lf}px ${PIX}`; ymx = Math.round(cx - (ctx.measureText(name).width + 28 + 10) / 2); ctx.font = `${fs}px ${PIX}`; }
+    if (STG_ON && FUSE && name) {   // Niq 2026-12-15: the era's name back, right after the date in the same type ("2024.02 ETF 时代"); shrinks to fit on phones
+      const t = ym + ' ' + name, room = VW - (MOBILE ? 120 : 260), tw = ctx.measureText(t).width;
+      if (tw > room) { const f2 = Math.max(16, Math.floor(fs * room / tw)); ctx.font = `${f2}px ${PIX}`; }
+      pxText(t, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3); ctx.font = `${fs}px ${PIX}`;
+    } else
     pxText(ym, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3);
     const by = SHORT ? Math.round(y - fs * 0.36 - bh / 2) : y + 12; ctx.font = `${lf}px ${PIX}`;
     if (!STG_ON) {
