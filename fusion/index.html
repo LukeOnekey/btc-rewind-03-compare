@@ -1716,9 +1716,12 @@ STG.editObs0 = (S) => { if (STG.fuse && STG.extra && STG.extra[S.id]) STG.extra[
   if (e.del && e.del.length) for (let x = S.obs.length - 1; x >= 0; x--) if (e.del.includes(S.obs[x]._j)) S.obs.splice(x, 1);
   (e.add || []).forEach((a, i) => { const n = S.obs.length; if (STG.mk && STG.mk[a.t]) STG.mk[a.t](S, S.qd(a.d), a.f, i); for (let x = n; x < S.obs.length; x++) S.obs[x]._a = i; }); };
 function enter(i, retry) {
+  const P0 = STG.S, o0 = STG.cur;
   const o = STG.order[i]; STG.i = i; STG.cur = o; const def = o.def, G = E.G; STG.prefetch(i); STG.prefetch(i + 1); STG.prefetch(i + 2);
   if (!retry) STG.snap = { i, tail: STG.tail.map(t => ({ ...t })), slots: [...STG.slots] };
   const S = STG.S = makeS(o); S.retry = !!retry;
+  STG.prev = null; if (STG.fuse && P0 && o0 && o0 !== o && !retry) try {   // Niq 2026-12-15: what the last stage left on screen (the Mt.Gox doors) stays and scrolls off instead of vanishing at the border
+    const a0 = P0.age || 0, s0 = S.age || 0; Object.defineProperty(P0, 'q', { get: () => (E.cOf(o0.k0) - E.SC()) / RATE }); Object.defineProperty(P0, 'age', { get: () => a0 + Math.max(0, (STG.S ? STG.S.age || 0 : 0) - s0) }); STG.prev = P0; } catch (e) { STG.prev = null; }
   let talk = 0; const lines = [];
   if (o.npc) { if (o.npc.hist && !retry) lines.push(o.npc.hist); if (o.npc.how && !def.how) lines.push(o.npc.how); }   // def.how: the second line waits for its moment (a second, or a date) instead of following the first
   if (o.note && !retry) STG.queue.push({ who: o.note[0], text: o.note[1], t: 0, life: hold(o.note[1]), cap: true });   // stretches with no one in them: a narrator line that does not hold the run up
@@ -2033,7 +2036,19 @@ STG.halving = (n) => { const p = (E.realAt || E.closeAt)(E.kOf(new Date(Date.par
   STG.queue.push({ who: '比特币减半', text: STG.fuse ? _t('第 {n} 次减半，1 枚约 {p}。', { n, p: $ }) : _t(HALF[n]) + ' ' + _t('当时 1 枚约 {p}。', { p: $ }), raw: true, t: 0, life: STG.fuse ? 2.6 : 3.8, cap: true }); };   // with the price of the day
 STG.split = (x, y) => { STG.halves.push({ x, y, t: 0 }); };
 const halfR = () => clamp((E.CH_BOT - E.CH_TOP) * 0.085, 22, 44);
-STG.drawHalves = (c) => { const r = halfR(); for (const h of STG.halves) for (const s of [-1, 1]) { c.save(); c.globalAlpha = clamp((1.2 - h.t) * 3, 0, 1); c.translate(h.x - h.t * 150 + s * 10 * h.t, h.y + s * (6 + h.t * 70) + h.t * h.t * 60); c.rotate(s * h.t * 0.7); c.beginPath(); c.rect(-r * 1.5, s < 0 ? -r * 1.5 : 0, r * 3, r * 1.5); c.clip(); coin(c, 'btc', 0, 0, r); c.restore(); } };
+// the halving coin cracks in two along a pixel staircase (Niq 2026-12-15: the straight clean cut looked nothing like pixel art): a white crack flashes across the whole coin first,
+// then the halves come apart along the jagged edge, each with a dark broken rim, and a few gold pixel chips fly off
+const CRACK = [0, 0, 1, 1, 0, -1, -1, -1, 0, 1, 2, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, -1, 0, 1, 0, 0];
+STG.drawHalves = (c) => { const r = halfR(), u = Math.max(3, Math.round(r / 6)), x0 = -Math.ceil(1.6 * r / u) * u, n = Math.ceil(-2 * x0 / u), cy = (i) => CRACK[i % CRACK.length] * u;
+  const edge = (s) => { c.beginPath(); c.moveTo(x0, s * 2 * r); c.lineTo(x0, cy(0)); for (let i = 0; i < n; i++) { const a = x0 + i * u; c.lineTo(a, cy(i)); c.lineTo(a + u, cy(i)); } c.lineTo(x0 + n * u, s * 2 * r); c.closePath(); };
+  for (const h of STG.halves) { const T = 0.16, sep = Math.max(0, h.t - T), al = clamp((1.2 - h.t) * 3, 0, 1); c.save(); c.imageSmoothingEnabled = false;
+    if (h.t < T) { c.translate(Math.round(h.x), Math.round(h.y)); coin(c, 'btc', 0, 0, r); c.save(); c.beginPath(); c.arc(0, 0, r * 0.98, 0, 7); c.clip(); const w = Math.min(1, h.t / T * 1.4);   // the crack runs across, left to right
+      for (let i = 0; i < n; i++) { const a = x0 + i * u; if ((a - x0) / (-2 * x0) > w) break; c.fillStyle = '#2a1404'; c.fillRect(a, cy(i) - u / 2, u, u); c.fillStyle = '#fff6d0'; c.fillRect(a + u * 0.25, cy(i) - u / 4, u * 0.5, u * 0.5); } c.restore(); c.restore(); continue; }
+    for (const s of [-1, 1]) { c.save(); c.globalAlpha = al; c.translate(Math.round(h.x - sep * 150 + s * 10 * sep), Math.round(h.y + s * (6 + sep * 70) + sep * sep * 60)); c.rotate(s * Math.round(sep * 0.7 / 0.13) * 0.13);   // turns in steps, like a sprite
+      c.save(); edge(s); c.clip(); coin(c, 'btc', 0, 0, r); c.restore();
+      c.save(); c.beginPath(); c.arc(0, 0, r * 0.98, 0, 7); c.clip(); c.fillStyle = '#7a4300'; for (let i = 0; i < n; i++) c.fillRect(x0 + i * u, s < 0 ? cy(i) - u : cy(i), u, u); c.restore(); c.restore(); }
+    c.globalAlpha = al; for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.4, v = 120 + (i * 37) % 90; c.fillStyle = i % 2 ? '#ffd84a' : '#f7931a'; c.fillRect(Math.round(h.x + Math.cos(a) * v * sep - sep * 150), Math.round(h.y + Math.sin(a) * v * sep + sep * sep * 220), u, u); }
+    c.restore(); } };
 // ---------- drawing ----------
 STG.drawTail = (c) => { STG.drawHalves(c); for (const q of STG.shards) { c.save(); c.globalAlpha = 1 - q.t / 0.9; c.translate(q.x - q.t * 60, q.y + q.t * q.t * 260); c.rotate(-q.t * 2.5); coinArt(c, q.kind, 0, 0, q.r * (1 + q.t * 0.8), 1); c.restore(); } for (let i = STG.tail.length - 1; i >= 0; i--) { const t = STG.tail[i]; coin(c, t.kind, t.x, t.y + Math.sin(E.G.t * 4 + i) * 2, Math.max(4, 13 * t.sc)); } };
 // price tags pinned on the chart (Niq: "sometimes you can't tell what the price was, at a halving say"). The data holds each day's value under the next day, so a day's close is read one day on
@@ -2048,6 +2063,8 @@ STG.drawLane = (c) => {
   if (!(S.fall > 0.5)) for (const b of S.obs) if (!b.gone && b.x != null && b.x < E.VW + 200 && b.draw) { c.save(); b.gate ? b.draw(c, b.x, Math.min(b.l.y0, b.t), b.t, b.b, Math.max(b.l.y1, b.b), b) : b.draw(c, b.x, b.y, b); c.restore(); }
   const Gh = STG.ghost; if (Gh && !(S.fall > 0.5)) for (const b of Gh.obs) { if (!b.draw || b.gaps) continue; const x = Gh.xq(b.q); if (x > E.VW + 200 || x < -220) continue; const l = Gh.ln(b.q), h = l.y1 - l.y0, v = (f) => typeof f === 'function' ? f(Gh.age) : f; b.x = x; b.l = l; c.save();
     if (b.gate) { const g = v(b.g), m = v(b.c); b.t = l.y1 - (m + g) * h; b.b = l.y1 - (m - g) * h; b.draw(c, x, Math.min(l.y0, b.t), b.t, b.b, Math.max(l.y1, b.b), b); } else { b.y = l.y1 - v(b.f) * h; b.draw(c, x, b.y, b); } c.restore(); }
+  const Pv = STG.prev; if (Pv && !(S.fall > 0.5)) { let any = false; for (const b of Pv.obs) { if (!b.draw || b.gaps || b.gone) continue; const x = Pv.xq(b.q); if (x < -220) continue; any = true; if (x > E.VW + 200) continue; const l = Pv.ln(b.q), h = l.y1 - l.y0, v = (f) => typeof f === 'function' ? f(Pv.age) : f; b.x = x; b.l = l; c.save();
+    if (b.gate) { const g = v(b.g), m = v(b.c); b.t = l.y1 - (m + g) * h; b.b = l.y1 - (m - g) * h; b.draw(c, x, Math.min(l.y0, b.t), b.t, b.b, Math.max(l.y1, b.b), b); } else if (b.y != null) b.draw(c, x, b.y, b); c.restore(); } if (!any) STG.prev = null; }
   STG.drawTail(c); for (const m of S.mv) { c.save(); m.draw(c, m.x, m.y, m); c.restore(); }
   c.save(); fallPrice(c, S); gainText(c, S); drawFloats(c, S); c.restore();
   if (S.dodging && !S.fall && !E.BOT && (S.dt0 || 0) < 2.2) { const a = 0.5 + 0.5 * Math.sin(S.age * 9), q = 34 * Math.max(0.8, S.U) + a * 6; c.fillStyle = `rgba(255,216,74,${0.55 + a * 0.45})`; for (let i = 0; i < 4; i++) { c.save(); c.translate(STG.P.x, STG.P.y); c.rotate(i * Math.PI / 2); c.beginPath(); c.moveTo(q + 10, 0); c.lineTo(q, -8); c.lineTo(q, 8); c.fill(); c.restore(); } }
@@ -2441,6 +2458,7 @@ if (Q.has('px')) CONFIG.pxWorld = +Q.get('px');   // 对比用：?px=0 关掉像
 const STG = window.STG, STG_ON = !!STG && STG.order.length > 0 && !Q.has('classic');
 // fusion (Niq, 2026-12-15): the old course, speed and feel under the new stages. ?newmap = Luke's map as it was
 const FUSE = STG_ON && !Q.has('newmap'); if (STG) STG.fuse = FUSE;
+if (FUSE) CONFIG.steep = 0;   // Niq 2026-12-15: the camera zooming in ~25% for six weeks around each crash made flat stretches stretch and squash; the fusion crashes are already steep chutes
 let K_L0 = null, K_L1 = null; const lateF = (k) => { if (!FUSE) return 1; if (K_L0 == null) { K_L0 = kOf('2022-01-01'); K_L1 = kOf('2023-06-01'); } const t = Math.min(1, Math.max(0, (K_L0 - k) / (K_L0 - K_L1))); return 1 - 0.4 * t * t * (3 - 2 * t); };   // fusion: from 2023 one screen holds 0.3 decades, not 0.5, so the later, smaller moves stand as tall as the early ones
 const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.8, at: null };
 DEV.spd = (() => { const d = { all: 1.25, st: {}, mv: {} };   // Niq's settings of 2026-12-15 are the defaults: all ×1.25, NPC ×0.8, lane 0.85, pizza ×1.5
@@ -5344,7 +5362,7 @@ function drawRush() {
   const fall = f < 0, sp0 = fall ? clamp(G.vy / (CONFIG.vyDown * PHYS), 0.35, 1.2) : 0.55, I = Math.abs(f) * sp0, n = Math.round((MOBILE ? 10 : 16) * Math.min(1, I)), dir = fall ? -1 : 1, py = yOf(G.pL);
   if (!n) return; ctx.save(); ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const len = (50 + hash(i + 31) * 80) * (0.6 + 0.5 * I), sp = (900 + hash(i + 32) * 700) * (0.5 + 0.6 * I), H = VH + len * 2, ux = 0.28, uy = dir;   // direction of travel on screen
+    const len = (50 + hash(i + 31) * 80) * (0.6 + 0.5 * I), sp = (900 + hash(i + 32) * 700) * (0.5 + 0.6 * I), H = VH + len * 2, ux = 0, uy = dir;   // straight up/down (Niq 2026-12-15: slanted lines read as rain), like the crash stages' wind
     const sy = ((hash(i + 33) * H + uy * G.t * sp) % H + H) % H - len, sx = ((hash(i + 34) * (VW + 200) - ux * G.t * sp * 0.5) % (VW + 200) + VW + 200) % (VW + 200) - 100;
     if (Math.abs(sx - PX) < 70 && Math.abs(sy - py) < 80) continue;
     const al = (fall ? 0.5 : 0.32) * Math.min(1, I) * (0.45 + 0.55 * hash(i + 35)), ex = sx - ux * len * 0.5, ey = sy - uy * len;
