@@ -401,6 +401,7 @@ const EN = {
   '分享本局': 'Share',
   '从创世区块飞到今天，居然还完好无损。': 'Genesis to today, and somehow still in one piece.', '从创世区块飞到今天，靠充值信仰续了命，也算到了。': 'Genesis to today. Your faith needed a top-up, but you made it.', '从创世区块飞到今天，磕磕碰碰，总算到了。': 'Genesis to today. A few bumps, but you made it.', '从创世区块飞到今天，撞了 {n} 次，伤痕累累，但币还拿着。': 'Genesis to today. Hit {n} times, battered, still holding.',
   '抵达时间': 'Reached',
+  '爆仓次数': 'Liquidations',
   '本局得分': 'Score',
   '个人最佳': 'Best',
   '已通关 · 最佳 {s}': 'Finished · Best {s}',
@@ -2007,7 +2008,7 @@ STG.drawStop = (c) => { const s = STG.stop; if (!s || E.G.phase !== 'play') retu
   else { const k = 46 + b * 16; c.fillStyle = '#ffd84a'; for (const q of [-1, 1]) { c.beginPath(); c.moveTo(P.x + q * (k + 22), P.y); c.lineTo(P.x + q * k, P.y - 16); c.lineTo(P.x + q * k, P.y + 16); c.fill(); } STG.S.text(c, IN.touch || E.MOBILE ? '手指左右拖' : '左右移动鼠标', cx, y + 34, { size: 32, fill: '#ffd84a' }); }
   c.restore(); };
 // a heart that goes bad takes its place in the row with it, never the last one
-STG.rot = (kind) => { const L = STG.slots, i = L.lastIndexOf(kind), G = E.G; if (i < 0) return; if (i < G.hearts && G.hearts > 1) G.hearts--; if (L.length > 3) L.splice(i, 1); else L[i] = 'red'; E.sfx('hurt'); STG.say1(STG.P.x, STG.P.y, _t('烂了 -1'), '#c9b6ff'); };
+STG.rot = (kind) => { const L = STG.slots, i = L.lastIndexOf(kind), G = E.G; if (i < 0) return; if (i < G.hearts && G.hearts > 1) { G.hearts--; G.rekts = (G.rekts || 0) + 1; } if (L.length > 3) L.splice(i, 1); else L[i] = 'red'; E.sfx('hurt'); STG.say1(STG.P.x, STG.P.y, _t('烂了 -1'), '#c9b6ff'); };
 // test pilots: where to aim in the lane, and how to dodge
 STG.aim = (ty, human) => {
   const S = STG.S; if (!S) return ty; const P = STG.P, see = (human ? 270 : 320) * E.HSC, l = S.ln(S.q), h = l.y1 - l.y0; let near = null, pick = null;
@@ -2142,6 +2143,7 @@ function heartPic(kind) {   // drawn once per kind: white sticker edge, dark edg
   return HC[kind] = c;
 }
 function bigHeart(c, kind, x, y, h, t) { const p = heartPic(kind); if (!p) return; const b = 1 + Math.max(0, Math.sin(t * 6)) * 0.09; c.save(); c.globalAlpha = 0.5; const g = c.createRadialGradient(x, y, h * 0.2, x, y, h * 1.05); g.addColorStop(0, 'rgba(255,225,232,0.9)'); g.addColorStop(1, 'rgba(255,225,232,0)'); c.fillStyle = g; c.fillRect(x - h * 1.1, y - h * 1.1, h * 2.2, h * 2.2); c.globalAlpha = 1; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; h *= b; c.drawImage(p, x - h * p.width / p.height / 2, y - h / 2, h * p.width / p.height, h); c.restore(); }
+STG.heartPic = heartPic; STG.CRACK = CRACK;   // used by the heart that drops out of the rider on a hit (heartDrop)
 STG.drawHeart = (c, x, y, on, r, i) => { const p = heartPic(STG.slots[i] || 'red'); if (!p) return; const h = r * 2.5, w = h * p.width / p.height; c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; if (!on) { c.globalAlpha = 0.28; c.filter = 'grayscale(1)'; } c.drawImage(p, x - w / 2, y - h / 2, w, h); c.restore(); };
 })();
 </script>
@@ -3116,9 +3118,9 @@ function resetRun(fromK = END_K, keepScore = false) {
   G.s = fromK; G.t = 0; G.t0 = 0; G.lastFlapR = G.runTime && keepScore ? G.runTime : 0; G.hitT = -9;   /* a new run: forget the last run's hit time, or the rider looks up a hit frame from the future and draws nothing for the first seconds */
   const ln = lane(fromK - 0.01);
   G.V = targetV(fromK); G.camL = ln.mid; G.pL = ln.mid; G.vy = 0;
-  G.hearts = CONFIG.hearts; G.inv = 1.5; G.shield = 0; G.magnet = 0; G.updraft = 0; G.eraGot = 0; G.bank = 0; G.slow = 1; G.jelly = 0; G.jellyV = 0; G.puff = 0; G.cd = 0; G.flapReq = false; G.superReq = false; G.ready = 0;
+  G.rekts = 0; G.hearts = CONFIG.hearts; G.inv = 1.5; G.shield = 0; G.magnet = 0; G.updraft = 0; G.eraGot = 0; G.bank = 0; G.slow = 1; G.jelly = 0; G.jellyV = 0; G.puff = 0; G.cd = 0; G.flapReq = false; G.superReq = false; G.ready = 0;
   if (!keepScore) Object.assign(G, { movesDone: [], score: 0, coins: 0, gates: 0, gateList: [], heals: 0, bestCombo: 0, continued: false, laneHits: 0, fudHits: 0, giftsGot: 0, hitList: [], missedList: [], shieldsGot: 0, magnetsGot: 0, missed: 0, runTime: 0, flaps: 0, beh: { hi: 0, lo: 0, mid: 0, idleMax: 0, burst: 0, taps: [], supers: 0 } });
-  G.combo = 0; G.comboT = 0; G.bubble = null; G.ui = []; G.flash = 0; G.hitStop = 0; G.newsHold = 0; G.toasts = []; G.parts = []; G.fired = new Set(); G.log = []; perceived.length = 0; botHold = false; botNext = 0; botAim = 0; G.lastFlapT = -9;
+  G.combo = 0; G.comboT = 0; G.bubble = null; G.ui = []; G.hdrop = []; G.hflash = null; G.flash = 0; G.hitStop = 0; G.newsHold = 0; G.toasts = []; G.parts = []; G.fired = new Set(); G.log = []; perceived.length = 0; botHold = false; botNext = 0; botAim = 0; G.lastFlapT = -9;
   buildItems(); WAY.cut = 0; WAY.gen = STG_ON ? null : clearWay();
   if (STG_ON) { G.items = G.items.filter(it => it.type === 'gate'); G.fud = []; G.spikes = []; }
   G.items.forEach(it => { if (it.k > fromK && it.type !== 'gift') { it.got = true; it.done = true; } });
@@ -3207,7 +3209,7 @@ function win() {
   showWin(); emit('win');
   setTimeout(() => { G.cardAt = performance.now(); show('winOv'); }, 1600);
 }
-const statsHTML = () => { const b = loadBest(), best = Math.max(G.score, (b && b.score) || 0), d = G.phase === 'won' ? fmtDate(LAST_DAY) : dateAt(G.s); return `<div class="stat"><b>${d}</b><span>${_t('抵达时间')}</span></div><div class="stat"><b>${G.score}</b><span>${_t('本局得分')}</span></div><div class="stat"><b>${best}</b><span>${_t('个人最佳')}</span></div>`; };   // the three fields the copy deck (V5 §6) asks for
+const statsHTML = () => { const b = loadBest(), best = Math.max(G.score, (b && b.score) || 0), d = G.phase === 'won' ? fmtDate(LAST_DAY) : dateAt(G.s); return (STG_ON && FUSE ? `<div class="stat"><b>${G.rekts || 0}</b><span>${_t('爆仓次数')}</span></div>` : `<div class="stat"><b>${d}</b><span>${_t('抵达时间')}</span></div>`) + `<div class="stat"><b>${G.score}</b><span>${_t('本局得分')}</span></div><div class="stat"><b>${best}</b><span>${_t('个人最佳')}</span></div>`; };   // the three fields the copy deck (V5 §6) asks for
 const show = (id) => document.getElementById(id).hidden = false;
 const hide = (id) => document.getElementById(id).hidden = true;
 function pickMsg(title) { if (G.mv) return; const t = G.toasts[G.toasts.length - 1]; if (t && t.t < t.life && t.kind !== 'pick' && t.kind !== 'miss') return; toast(title, '', 'pick'); }
@@ -3247,6 +3249,7 @@ function update(dt) {
   G.toasts.forEach(t => { t.t += dt; if (t.untilK != null && G.s < t.untilK) t.t = Math.max(t.t, t.life - 0.3); });   // a dated card leaves once the date is ~3 weeks behind, so it never reads as stale
   G.toasts = G.toasts.filter(t => t.t < t.life);
   if (G.phase === 'title') { G.s -= dt * 1.2; if (G.s < TITLE_K1 || G.s > TITLE_K0) G.s = TITLE_K0; const ln = lane(G.s); G.pL = lerp(G.pL, ln.mid, Math.min(1, dt * 2)); camera(dt); return; }
+  heartDropStep(dt);
   G.ui = (G.ui || []).filter(p => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; return p.t < p.life; });
   G.flash = Math.max(0, (G.flash || 0) - dt);
   if (G.phase === 'won') {                                            // finish: fireworks over the finish line
@@ -3417,6 +3420,65 @@ function chapterStep() {
 function fire(id, k, fn) { if (!G.fired.has(id) && G.s <= k) { G.fired.add(id); fn(); } }
 function say(main, tail, tone) { main = _t(main); tail = _t(tail); G.bubble = { main, tail, tone, t: 0, life: tail ? 2.6 : 2.0 }; G.toasts.forEach(t => { if (t.kind !== 'chapter' && t.kind !== 'storm') t.t = Math.max(t.t, t.life - 0.3); }); }   // one message at a time: the rider's line wins over a passing card
 const buzz = (ms) => { try { if (navigator.vibrate && !BOT) navigator.vibrate(ms); } catch (e) {} };
+// fusion: the heart a hit costs drops out of the rider (Niq 2026-12-15): a pixel heart kicked up, turning in 45° steps,
+// cracking in two along a staircase, falling and blinking out; the HUD heart it came from flashes white as it empties
+const HDROP = { sm: {}, rot: {}, wh: {} };
+function hdropSmall(kind, part) {   // 19×17: one canvas pixel per heart cell. part 0 whole, 1 left half, 2 right half
+  const key = kind + part; if (HDROP.sm[key]) return HDROP.sm[key];
+  const p = STG.heartPic && STG.heartPic(kind); if (!p) return null;
+  const c = document.createElement('canvas'); c.width = 19; c.height = 17; const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; const o = part === 1 ? 4 : part === 2 ? -4 : 0; g.drawImage(p, o, 0, 19, 17);   // a half sits centred on its own canvas, so it turns about itself
+  if (part) { g.globalCompositeOperation = 'destination-out'; const K = STG.CRACK || [0]; for (let j = 0; j < 17; j++) { const cut = 9 + o + K[(j + 2) % K.length]; if (part === 1) g.fillRect(cut, j, 19, 1); else g.fillRect(cut - 19, j, 19, 1); } }
+  return HDROP.sm[key] = c;
+}
+function hdropRot(kind, part, step) {   // turned by step×45°, nearest neighbour on the small canvas, so it stays blocky
+  step = ((step % 8) + 8) % 8; const key = kind + part + '/' + step; if (HDROP.rot[key]) return HDROP.rot[key];
+  const s = hdropSmall(kind, part); if (!s) return null;
+  const c = document.createElement('canvas'); c.width = c.height = 27; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.translate(13.5, 13.5); g.rotate(step * Math.PI / 4); g.drawImage(s, -9.5, -8.5);
+  return HDROP.rot[key] = c;
+}
+function hdropWhite(kind) {   // white silhouette for the HUD flash
+  if (HDROP.wh[kind]) return HDROP.wh[kind]; const s = hdropSmall(kind, 0); if (!s) return null;
+  const c = document.createElement('canvas'); c.width = 19; c.height = 17; const g = c.getContext('2d'); g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, 19, 17);
+  return HDROP.wh[kind] = c;
+}
+function heartDrop() {   // called from hurt() right after a heart is taken
+  if (!(FUSE && STG_ON) || !STG.heartPic) return;
+  let kind = STG.slots[G.hearts] || 'red'; if (kind !== 'red' && STG.heartPic(kind) === STG.heartPic('red')) kind = 'red';   // its picture not loaded yet: the plain heart
+  const x = STG.P ? STG.P.x + (STG.ox || 0) : PX, y = yOf(G.pL);
+  (G.hdrop = G.hdrop || []).push({ kind, x: x - R * 0.4, y: y - R * 0.5, vx: MOBILE ? -60 : -150, vy: -340, t: 0, dir: Math.random() < 0.5 ? -1 : 1, halves: null, L0: G.pL, y0: y });   // L0/y0: follows the camera's pan, so it falls through the world, not the screen
+  G.hflash = { i: HMANY() ? 0 : G.hearts, kind, t: 0 };
+}
+function heartDropStep(dt) {   // real time: it keeps going through the hit stop and after the last heart
+  if (G.hflash) { G.hflash.t += dt; if (G.hflash.t > 0.5) G.hflash = null; }
+  if (!G.hdrop || !G.hdrop.length) return;
+  G.hdrop = G.hdrop.filter(h => { h.t += dt;
+    for (const p of h.halves || [h]) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 1400 * dt; }
+    if (!h.halves && h.t > 0.34) {   // it cracks: the two halves part and each turns its own way
+      h.st = h.dir * Math.floor(h.t / 0.07); h.ts = h.t;
+      const a = h.st * Math.PI / 4, dx = Math.cos(a) * 8, dy = Math.sin(a) * 8;   // each half starts where it sat in the turned heart
+      h.halves = [{ part: 1, x: h.x - dx, y: h.y - dy, vx: h.vx - 90, vy: Math.min(h.vy, 0) - 140, dir: -1 }, { part: 2, x: h.x + dx, y: h.y + dy, vx: h.vx + 80, vy: Math.min(h.vy, 0) - 110, dir: 1 }];
+      for (let i = 0; i < 6; i++) G.parts.push({ x: h.x + rand(-6, 6), y: h.y + rand(-6, 6), vx: rand(-140, 140), vy: rand(-220, -40), life: rand(0.3, 0.55), t: 0, color: i % 2 ? '#ff3d5a' : '#c81f3c', r: 2 });
+    }
+    return h.t < 1; });
+}
+function drawHeartDrop() {   // above the scenery, below the HUD
+  if (!G.hdrop || !G.hdrop.length) return; ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
+  for (const h of G.hdrop) {
+    const oy = h.L0 != null ? yOf(h.L0) - h.y0 : 0;
+    if (h.t > 0.66 && Math.floor(h.t * 20) % 2) continue;   // blinks out
+    const sc = h.t < 0.06 ? 3 : 2, w = 27 * sc;   // pops out big for a beat, then 2 screen px a cell
+    for (const p of h.halves || [h]) {
+      const st = h.halves ? h.st + p.dir * Math.floor((h.t - h.ts) / 0.12) : h.dir * Math.floor(h.t / 0.07), c = hdropRot(h.kind, p.part || 0, st); if (!c) continue;
+      ctx.drawImage(c, Math.round(p.x - w / 2), Math.round(p.y + oy - w / 2), w, w);
+    }
+  }
+  ctx.restore();
+}
+function drawHeartFlash() {   // the HUD heart it came from blinks white as it empties
+  const f = G.hflash; if (!f || !(FUSE && STG_ON) || G.phase === 'title' || STG.dark() >= 0.5 || Math.floor(f.t / 0.08) % 2) return;
+  const s = hdropWhite(f.kind); if (!s) return; const [hx, hy] = heartPos(f.i), h = Math.round(9 * (MOBILE ? 0.8 : 1) * 2.5 * (1 + 0.5 * Math.max(0, 1 - f.t / 0.3))), w = Math.round(h * 19 / 17);
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 0.95; ctx.drawImage(s, Math.round(hx - w / 2), Math.round(hy - h / 2), w, h); ctx.restore();
+}
 function hurt(why, kind, storm) {
   buzz(G.hearts <= 1 ? [60, 40, 90] : 45);
   if (G.inv > 0 || (STG_ON && G.safe)) return;
@@ -3425,9 +3487,10 @@ function hurt(why, kind, storm) {
   (G.hitList = G.hitList || []).push({ date: dateAt(G.s), why, hearts: G.hearts - 1, t: G.runTime, flapAgo: G.runTime - (G.lastFlapR || 0), cause: storm && storm.short || why }); kind === 'lane' ? G.laneHits++ : G.fudHits++;
   const safe = !BOT && !STG_ON && G.s > ORIGIN_K && loadHist().n < CONFIG.rookieRuns;   // first runs: the prologue teaches, it does not kill
   if (safe) toast('序章先练手，撞了不掉心', '点一下往上，不点就往下掉', 'event'), G.toasts[0].news = true;
-  if (!CONFIG.infiniteHearts && !safe) G.hearts--; G.hitT = G.t; G.inv = STG_ON && STG.S && STG.S.rise > 0 ? 0.7 : 1.8;   /* on a wall the floor would carry a rider who stops tapping: short grace, so it costs */ G.shake = 0.45; G.jellyV = (G.jellyV || 0) - 10; G.combo = 0; sfx('hurt');
+  if (!CONFIG.infiniteHearts && !safe) { G.hearts--; G.rekts = (G.rekts || 0) + 1; } G.hitT = G.t; G.inv = STG_ON && STG.S && STG.S.rise > 0 ? 0.7 : 1.8;   /* on a wall the floor would carry a rider who stops tapping: short grace, so it costs */ G.shake = 0.45; G.jellyV = (G.jellyV || 0) - 10; G.combo = 0; sfx('hurt');
+  if (!CONFIG.infiniteHearts && !safe) heartDrop();   // fusion: the lost heart drops out of the rider
   G.hitStop = 0.07; G.flash = 0.35;                                    // a beat of freeze + a red edge flash
-  if (!safe) { const [hx, hy] = heartPos(G.hearts);   // the lost heart breaks apart
+  if (!safe && !(FUSE && STG_ON)) { const [hx, hy] = heartPos(G.hearts);   // the lost heart breaks apart
     for (let i = 0; i < 10; i++) G.ui.push({ x: hx, y: hy, vx: rand(-120, 120), vy: rand(-180, -40), t: 0, life: 0.8, r: rand(2, 4) }); }
   burst(STG_ON ? STG.P.x : PX, yOf(G.pL), '#ff6b7d', 22, 260);
   if (G.hearts > 0 && !safe && !STG_ON) {
@@ -3698,12 +3761,13 @@ function renderWorld() {
   drawBubble(); drawCrosshair(); drawEraFront();
   ctx.restore();
   drawSnow(); if (!LIGHT && !PXFULL) drawVignette();
+  drawHeartDrop();   // fusion: the heart a hit costs, falling out of the rider
   drawMoves();   // after the night vignette, so the red/green edge glow is not swallowed by it
 }
 function renderOverlay() {
   // (the old era-change scanline — a white bar sweeping down — is gone: the scenes themselves now blend softly, see v6Wipe)
   if (STG_ON) STG.drawDark(ctx);
-  if (G.phase !== 'title') { const dk = STG_ON ? STG.dark() : 0; if (dk < 0.5) drawHUD(); } if (STG_ON) { STG.drawStop(ctx); STG.drawDialog(ctx); }
+  if (G.phase !== 'title') { const dk = STG_ON ? STG.dark() : 0; if (dk < 0.5) drawHUD(); } drawHeartFlash(); if (STG_ON) { STG.drawStop(ctx); STG.drawDialog(ctx); }
   for (const p of G.ui || []) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = '#ff4d61'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
   if (G.flash > 0) { const g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); g.addColorStop(0, 'rgba(232,71,91,0)'); g.addColorStop(1, `rgba(232,71,91,${G.flash * 1.2})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
