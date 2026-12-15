@@ -3686,9 +3686,23 @@ function pixelPass(draw, alpha = 1) {
 // 参数全是 1 时直接画，和原来完全一样；像素模式不走这里。
 const kBoost = (a) => Math.min(1, a * Math.max(1, TUNE.kA));   // K 线自带的透明度（已飞过 0.32、背景 UI 化后影线 0.4、实体 0.32）按 ?tune 的倍数加深，最多到不透明
 const TUNE = { bgA: 1, bgB: 0.74, bgC: 1.16, bgS: 0.77, kA: 0.5, kB: 2, kC: 1, kS: 0.97 };   // 2026-12-11 Niq 本地调好的值作为默认
-let TUNE_CV = null, GLOW_CV = null, TUNE_FROZEN = false;   // ?tune 的「冻结画面」：游戏不往前走，但每帧照样重画，拖滑杆能直接在定格的画面上看效果
+let TUNE_CV = null, GLOW_CV = null, TUNE_FROZEN = false;
+// 牛市提亮（Niq 2026-12-15）：航道照旧正片叠底压暗，只把牛市那几段的背景单独调亮，进出各有 30 天渐变。?bg 打开调整面板，调好的值存在本机
+const BGT = { on: true, ramp: 30, P: [
+  { n: '2011 第一次暴涨', a: '2011-03-01', b: '2011-06-10', B: 1.2, C: 1.05, S: 1 },
+  { n: '2013 牛市', a: '2013-01-01', b: '2013-12-05', B: 1.2, C: 1.05, S: 1 },
+  { n: '2017 牛市', a: '2017-01-01', b: '2017-12-18', B: 1.2, C: 1.05, S: 1 },
+  { n: '2020-21 大放水牛市', a: '2020-10-01', b: '2021-11-10', B: 1.2, C: 1.05, S: 1 },
+  { n: '2023-24 ETF 牛市', a: '2023-10-01', b: '2024-03-14', B: 1.2, C: 1.05, S: 1 },
+  { n: '2024-25 大选后', a: '2024-11-05', b: '2025-10-06', B: 1.2, C: 1.05, S: 1 } ] };
+BGT.D = JSON.stringify({ base: { bgB: TUNE.bgB, bgC: TUNE.bgC, bgS: TUNE.bgS }, P: BGT.P, on: true });
+try { const v = JSON.parse(localStorage.getItem('fusionBgTune') || 'null'); if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem('fusionBgTune'); else if (v) { if (v.base) Object.assign(TUNE, v.base); if (Array.isArray(v.P) && v.P.length) BGT.P = v.P; if (v.on != null) BGT.on = v.on; } } catch (e) {}
+BGT.w = (ms, p) => { const a = Date.parse(p.a), b = Date.parse(p.b), r = BGT.ramp * 864e5; return Math.max(0, Math.min(1, (ms - a + r) / r, (b + r - ms) / r)); };
+BGT.now = () => { const ms = dayMs(G.s); let best = null, bw = 0; for (const p of BGT.P) { const w = BGT.w(ms, p); if (w > bw) { bw = w; best = p; } } return { p: best, w: bw }; };
+BGT.mix = (b, c, s) => { if (!BGT.on) return [b, c, s]; const { p, w } = BGT.now(); if (!p || !w) return [b, c, s]; return [b + (p.B - b) * w, c + (p.C - c) * w, s + (p.S - s) * w]; };
+   // ?tune 的「冻结画面」：游戏不往前走，但每帧照样重画，拖滑杆能直接在定格的画面上看效果
 function tuneLayer(key, draw) {
-  const a = Math.min(1, TUNE[key + 'A']), b = TUNE[key + 'B'], c = TUNE[key + 'C'], s = TUNE[key + 'S'];   // K 线不透明度超过 1 的部分在 drawCandles 里加深自带透明度
+  let a = Math.min(1, TUNE[key + 'A']), b = TUNE[key + 'B'], c = TUNE[key + 'C'], s = TUNE[key + 'S']; if (key === 'bg') [b, c, s] = BGT.mix(b, c, s);   // K 线不透明度超过 1 的部分在 drawCandles 里加深自带透明度
   const mode = key === 'k' ? CONFIG.candleBlend : 'normal';
   if (PCTX || (mode === 'normal' && a === 1 && b === 1 && c === 1 && s === 1)) { draw(); return; }
   if (!TUNE_CV) TUNE_CV = document.createElement('canvas');
@@ -5975,6 +5989,35 @@ function goHome() {
 document.querySelectorAll('.homeBtn').forEach(b => b.onclick = goHome);
 document.getElementById('resumeBtn').onclick = togglePause;
 document.getElementById('startBtn').onclick = startWhenReady;
+// ?bg：背景调整面板。左边是平时，下面每个牛市一行；「去看」直接飞到那一段，可定格、可开关对比
+if (Q.has('bg')) (() => {
+  const save = () => { try { localStorage.setItem('fusionBgTune', JSON.stringify({ base: { bgB: TUNE.bgB, bgC: TUNE.bgC, bgS: TUNE.bgS }, P: BGT.P, on: BGT.on })); } catch (e) {} };
+  const el = document.createElement('div'); el.id = 'bgPanel';
+  el.style.cssText = 'position:fixed;right:8px;top:8px;bottom:8px;width:330px;overflow:auto;z-index:99999;background:rgba(12,14,24,.9);color:#e8ecf6;font:12px/1.35 -apple-system,"PingFang SC",sans-serif;padding:10px;border-radius:10px;box-shadow:0 4px 20px rgba(0,0,0,.4)';
+  const sl = (id, v, lo, hi, st) => `<input type="range" data-k="${id}" min="${lo}" max="${hi}" step="${st}" value="${v}" style="width:150px;vertical-align:middle">`;
+  const row3 = (o, pre) => ['B', 'C', 'S'].map((k, i) => `<div>${['亮度', '对比', '饱和'][i]} ${sl(pre + k, o[k], i === 0 ? 0.4 : 0.4, i === 0 ? 2.2 : 1.8, 0.01)} <b data-v="${pre + k}">${(+o[k]).toFixed(2)}</b></div>`).join('');
+  const draw = () => {
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:14px">背景调整</b><span id="bgNow" style="color:#9fb2d8"></span></div>
+      <label><input type="checkbox" id="bgOn" ${BGT.on ? 'checked' : ''}> 牛市提亮（关掉对比原样）</label>　<label><input type="checkbox" id="bgFz" ${TUNE_FROZEN ? 'checked' : ''}> 定格</label>　<label><input type="checkbox" id="bgGod" ${CONFIG.infiniteHearts ? 'checked' : ''}> 无敌</label>
+      <div style="margin:8px 0;padding:8px;background:rgba(255,255,255,.06);border-radius:8px"><b>平时（非牛市）</b>${row3({ B: TUNE.bgB, C: TUNE.bgC, S: TUNE.bgS }, 'base.')}</div>
+      ${BGT.P.map((p, i) => `<div style="margin:8px 0;padding:8px;background:rgba(255,215,120,.08);border-radius:8px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${p.n}</b><button data-go="${i}" style="cursor:pointer">去看</button></div>
+        <div style="color:#9fb2d8">${p.a} → ${p.b}</div>${row3(p, i + '.')}</div>`).join('')}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button id="bgCopy">复制数值</button><button id="bgRst">恢复默认</button><button id="bgHide">收起</button></div>
+      <div style="color:#8a93ad;margin-top:6px">航道的正片叠底压暗不受影响。数值存在这台电脑的浏览器里，「复制数值」发我就能写进游戏。</div>`;
+  };
+  draw(); document.body.appendChild(el);
+  ['pointerdown', 'touchstart', 'click', 'keydown', 'wheel'].forEach(e => el.addEventListener(e, ev => ev.stopPropagation()));
+  el.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; const [i, f] = k.split('.'), v = +e.target.value;
+    if (i === 'base') TUNE['bg' + f] = v; else BGT.P[+i][f] = v; const b = el.querySelector(`[data-v="${k}"]`); if (b) b.textContent = v.toFixed(2); save(); });
+  el.addEventListener('change', (e) => { const t = e.target; if (t.id === 'bgOn') { BGT.on = t.checked; save(); } if (t.id === 'bgFz') TUNE_FROZEN = t.checked; if (t.id === 'bgGod') CONFIG.infiniteHearts = t.checked; });
+  el.addEventListener('click', (e) => { const t = e.target;
+    if (t.dataset.go != null) { const p = BGT.P[+t.dataset.go], m = Date.parse(p.a) + (Date.parse(p.b) - Date.parse(p.a)) * 0.35; DEV.at = kOfMs(m); TUNE_FROZEN = false; draw(); (G.phase === 'play' ? start : startWhenReady)(); }
+    if (t.id === 'bgCopy') { const txt = JSON.stringify({ base: { bgB: TUNE.bgB, bgC: TUNE.bgC, bgS: TUNE.bgS }, P: BGT.P }); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { t.textContent = '已复制'; }, () => prompt('复制这段', txt)); }
+    if (t.id === 'bgRst') { const d = JSON.parse(BGT.D); Object.assign(TUNE, d.base); BGT.P = d.P; BGT.on = true; save(); draw(); }
+    if (t.id === 'bgHide') { el.style.display = 'none'; } });
+  setInterval(() => { const n = document.getElementById('bgNow'); if (!n || G.phase !== 'play') return; const { p, w } = BGT.now(); n.textContent = new Date(dayMs(G.s)).toISOString().slice(0, 10) + (p && w ? ' · ' + p.n + ' ' + Math.round(w * 100) + '%' : ' · 平时'); }, 250);
+})();
+
 // one tap starts (Niq): anywhere on the title screen that isn't a control — space/arrow keys already did
 document.getElementById('startOv').addEventListener('click', (e) => { if (G.phase !== 'title' || e.target.closest('button,input,textarea,select,details,summary,a,label')) return; startWhenReady(); });
 document.getElementById('againBtn').onclick = start;
