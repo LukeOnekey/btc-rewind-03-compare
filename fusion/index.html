@@ -1729,19 +1729,23 @@ function buildMap() {
   for (const q of groups.values()) q.rest = q.hot && q.cold ? Math.max(q.base * 0.6, (q.all - q.hot) / q.cold) : q.base;
   // a crash: every day takes as much room as it lost, so the line drops at one steady, steep angle
   cell.forEach((c, j) => { m[j + 1] = m[j] + (c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : hot(c) ? Math.max(0.25, c.rise / c.q.cap) : Math.max(c.q.rest, c.rise > 0 ? c.rise / 22 : -c.rise / 48)) / R; });
+  const mL = STG.fuse ? Float64Array.from(m) : null;   // Luke's own map, before the fusion reshapes it: his props are placed in seconds on it
   if (STG.fuse) {   // fusion: every week of a big move (old MOVES) flies at the old 8.2 weeks a second; the rest of a stage keeps its seconds but is never faster than that. Then the dev speed multipliers
     const mvs = E.MOVES || [], SPD = STG.spd || { all: 1, st: {}, mv: {} }, inMv = (k) => mvs.some(v => k <= v.kA && k >= v.kB); STG.inMove = inMv;
     const stOf = (k) => { for (const o of STG.order) if (k <= o.k0 && k > o.k1) return o.id; return STG.order[STG.order.length - 1].id; };
     const Q2 = new Map(); cell.forEach((c, j) => { const k = (j + 0.5) / R, mi = c.q.f ? -1 : mvs.findIndex(v => k <= v.kA && k >= v.kB); c.mv = mi >= 0; c.mvN = c.mv ? mvs[mi].name : null; c.st = stOf(k); const q = Q2.get(c.q) || { n: 0, mv: 0 }; q.n++; if (c.mv) q.mv++; Q2.set(c.q, q); });
     for (const [g, q] of Q2) g.wq = q.n > q.mv ? Math.max(1, (g.base * q.n - q.mv) / (q.n - q.mv)) : 1;
     const plain = new Set(['hodl', 'c312', 'last']), Wd = new Float64Array(n);   // their drop play is gone in the fusion, so nothing needs the extra seconds
-    cell.forEach((c, j) => { const w = c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : c.mv || plain.has(c.st) ? 1 : c.q.wq, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : +SPD.st[c.st] || 1); Wd[j] = Math.log(w / Math.max(0.1, x)); });
+    cell.forEach((c, j) => { const w = c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : c.mv || plain.has(c.st) ? 1 : c.q.wq, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : 1) * (+(SPD.st[c.st] ?? STG.stDef[c.st]) || 1); Wd[j] = Math.log(w / Math.max(0.1, x)); });
     for (let pass = 0; pass < 2; pass++) { const r = 2 * R, P = new Float64Array(n + 1); for (let j = 0; j < n; j++) P[j + 1] = P[j] + Wd[j]; for (let j = 0; j < n; j++) { const a = Math.max(0, j - r), b = Math.min(n, j + r + 1); Wd[j] = (P[b] - P[a]) / (b - a); } }   // speed changes ramp over ~2 weeks each side: no sudden stretch
     for (let j = 0; j < n; j++) m[j + 1] = m[j] + Math.exp(Wd[j]) / R;
   }
-  E.setMap(m); for (const o of STG.order) { o.len = (E.cOf(o.k0) - E.cOf(o.k1)) / RATE; const d = o.def.dodge; o.dg = d && d.map(q => typeof q === 'string' ? (E.cOf(o.k0) - E.cOf(E.kOf(q))) / RATE : q);
+  E.setMap(m);
+  const cL = (k) => { const u = k * R; if (u >= n) return mL[n]; const j = Math.floor(u); return mL[j] + (mL[j + 1] - mL[j]) * (u - j); }, kL = (c) => { let a = 0, b = n; while (b - a > 1) { const h = (a + b) >> 1; mL[h] <= c ? a = h : b = h; } return (a + (c - mL[a]) / Math.max(1e-9, mL[a + 1] - mL[a])) / R; };
+  for (const o of STG.order) { o.lq = mL ? (q) => (E.cOf(o.k0) - E.cOf(kL(cL(o.k0) - q * RATE))) / RATE : null; o.len = (E.cOf(o.k0) - E.cOf(o.k1)) / RATE; const d = o.def.dodge; o.dg = d && d.map(q => typeof q === 'string' ? (E.cOf(o.k0) - E.cOf(E.kOf(q))) / RATE : o.lq ? o.lq(q) : q);
     if (o.fall) { const f = o.fw = o.fall, c = E.cOf(o.k0); f.c0 = E.cOf(f.k0); f.c1 = E.cOf(f.k1); o.dg = [(c - f.c0) / RATE - 0.3, (c - f.c1) / RATE + (E.MOBILE ? 0.95 : 0.4)]; } if (o.rise) { o.rise.c0 = E.cOf(o.rise.k0); o.rise.c1 = E.cOf(o.rise.k1); } }
 }
+STG.stDef = { gox: 0.3, ftx: 0.35, luna: 0.4 };   // these stages are a set piece (withdrawal doors, FTX dodging, LUNA pile): give it room
 STG.rebuild = () => buildMap();
 // ---------- a crash on the map itself ----------
 STG.chute = (k) => { for (const o of STG.order) { const f = o.fw; if (f && k < f.k0 + 4 && k > f.k1 - 4) { const c = E.cOf(k); return c < f.c0 + 16 && c > f.c1 - 20 ? f : null; } } return null; };
@@ -1765,7 +1769,8 @@ function makeS(o) {
   });
   Object.assign(S, {
     clamp, lerp, rand,
-    qd: (iso) => (E.cOf(o.k0) - E.cOf(E.kOf(iso))) / RATE,                 // when (seconds into the stage) the rider reaches that date
+    qd: (iso) => (E.cOf(o.k0) - E.cOf(E.kOf(iso))) / RATE,
+    L: (q) => o.lq ? o.lq(q) : q,   // a spot Luke gave in seconds into his stage → the same date here                 // when (seconds into the stage) the rider reaches that date
     xq: (q) => E.PX + (q - S.q) * S.V,                                    // where on screen that moment is now
     ln(q) { const l = E.lane(E.kC(E.cOf(o.k0) - q * RATE)); return { y0: E.yOf(l.up), y1: E.yOf(l.lo) }; },   // the lane there: top and bottom line, px
     // a thing in the lane. f = height in the lane (0 bottom, 1 top), r = size. why: it hurts; get: it is picked up; neither: just scenery
@@ -2018,12 +2023,12 @@ function wrap(c, text, max) {   // never splits a word or a number, never starts
   for (const t of tk) { if (cur && c.measureText((cur + t).trimEnd()).width > max) { L.push(cur.trimEnd()); cur = t.trimStart(); } else cur += t; } if (cur.trim()) L.push(cur.trimEnd()); return L;
 }
 STG.drawDialog = (c) => {
-  const d = STG.dlg; if (!d || E.G.phase !== 'play') return; const vw = E.VW, fs = E.SHORT ? 16 : 24, w = Math.min(vw - 24, E.MOBILE ? 420 : 640), x = Math.round(Math.min(E.MOBILE || !d.npc ? (vw - w) / 2 : vw * 0.56 - w / 2, E.SHORT ? vw - 120 - w : 1e4)), y0 = (E.G.hudBottom || E.CH_TOP) + 8, a = Math.min(1, d.t * 8, (d.life - d.t) * 8 + 0.15);
+  const d = STG.dlg; if (!d || E.G.phase !== 'play') return; let vw = E.VW, fs = E.SHORT ? 16 : 24, w = Math.min(vw - 24, E.MOBILE ? 420 : 640), x = Math.round(Math.min(E.MOBILE || !d.npc ? (vw - w) / 2 : vw * 0.56 - w / 2, E.SHORT ? vw - 120 - w : 1e4)), y0 = STG.fuse ? -1 : (E.G.hudBottom || E.CH_TOP) + 8, a = Math.min(1, d.t * 8, (d.life - d.t) * 8 + 0.15);
   c.save(); c.globalAlpha = a; c.font = `${fs}px ${E.PIX}`; const lh = Math.round(fs * 1.4), nm = E.SHORT ? 0 : 24, T = d.raw ? d.text : _t(d.text); let mw = w - 32, L = wrap(c, T, mw);
   for (let q = mw; L.length > 1 && q > mw * 0.55 && c.measureText(L[L.length - 1]).width < q * 0.45;) { q -= 12; const l = wrap(c, T, q); if (l.length > L.length) break; L = l; }   // no lone word or full stop on the last line
-  const h = L.length * lh + 18 + nm;
+  const h = L.length * lh + 18 + nm; if (y0 < 0) y0 = E.CH_BOT - h - 10; const low = STG.fuse;
   const nid = d.id, nf = d.t < d.life * 0.8 ? 2 + Math.floor(d.t * 4) % 2 : d.t % 1.6 > 1.45 ? 1 : 0, art = nid && img('npc/' + nid);
-  if (art || (d.npc && d.npc.draw)) { const nx = x + w - 56, z = E.SHORT ? 0.7 : E.MOBILE ? 1 : 1.25, ny = y0 + h + 12 + 52 * z + Math.sin(E.G.t * 3) * 4; c.save(); c.translate(nx, ny); c.scale(z, z); if (!spr(c, 'npc/' + nid, 4, nf, 0, 62, 124, { foot: true }) && d.npc) d.npc.draw(c, E.G.t); c.restore(); c.fillStyle = '#22304a'; c.beginPath(); c.moveTo(nx - 12, y0 + h - 1); c.lineTo(nx + 8, y0 + h - 1); c.lineTo(nx - 2, y0 + h + 12); c.fill(); }
+  if (art || (d.npc && d.npc.draw)) { const nx = x + w - 56, z = E.SHORT ? 0.7 : E.MOBILE ? 1 : 1.25, ny = (low ? y0 - 14 : y0 + h + 12 + 52 * z) + Math.sin(E.G.t * 3) * 4; c.save(); c.translate(nx, ny); c.scale(z, z); if (!spr(c, 'npc/' + nid, 4, nf, 0, 62, 124, { foot: true }) && d.npc) d.npc.draw(c, E.G.t); c.restore(); c.fillStyle = '#22304a'; c.beginPath(); if (low) { c.moveTo(nx - 12, y0 + 1); c.lineTo(nx + 8, y0 + 1); c.lineTo(nx - 2, y0 - 12); } else { c.moveTo(nx - 12, y0 + h - 1); c.lineTo(nx + 8, y0 + h - 1); c.lineTo(nx - 2, y0 + h + 12); } c.fill(); }
   E.roundRect(x + 3, y0 + 4, w, h, 10, 'rgba(10,12,24,0.45)', null); E.roundRect(x, y0, w, h, 10, '#fffaf0', '#22304a');
   c.textAlign = 'left'; c.textBaseline = 'alphabetic'; let y = y0 + 12; if (!E.SHORT) { c.font = `16px ${E.PIX}`; c.fillStyle = '#b0641a'; c.fillText(_t(d.who), x + 16, y + 12); y += nm; } c.font = `${fs}px ${E.PIX}`; c.fillStyle = '#22304a'; L.forEach((l, i) => c.fillText(l, x + 16, y + fs * 0.9 + i * lh)); c.restore();
 };
@@ -2161,13 +2166,13 @@ const wick = (S, q, c, why = '插针', g = 0.33) => S.gate({ q, c, g, w: 36 * z(
 
 // 2009: every tap leaves a block behind, and the blocks make a chain. Nothing can hurt yet
 STG.reg('genesis', {
-  init(S) { S.data.ch = []; S.data.n = S.G.flaps || 0; for (const [q, f] of [[4.6, 0.88], [6.1, 0.1], [7.6, 0.9]]) S.put({ q, f, draw: (c, x, y, b) => { const h = 78 * z(S); if (S.spr(c, 'genesis/post', 1, 0, x, y, h)) { for (let i = 0; i < 3; i++) px(c, '#b9ab8f', x - h * 0.5, y - h * 0.08 + i * h * 0.15, h * (0.95 - i * 0.2 - b.f * 0.1), 4); } } }); },
+  init(S) { S.data.ch = []; S.data.n = S.G.flaps || 0; for (const [q, f] of [[4.6, 0.88], [6.1, 0.1], [7.6, 0.9]]) S.put({ q: S.L(q), f, draw: (c, x, y, b) => { const h = 78 * z(S); if (S.spr(c, 'genesis/post', 1, 0, x, y, h)) { for (let i = 0; i < 3; i++) px(c, '#b9ab8f', x - h * 0.5, y - h * 0.08 + i * h * 0.15, h * (0.95 - i * 0.2 - b.f * 0.1), 4); } } }); },
   update(S) { const D = S.data, n = S.G.flaps || 0; if (n > D.n || (!D.ch.length && S.q > 0.3)) { const l = S.ln(S.q), last = D.ch[D.ch.length - 1]; if (!last || S.q - last.q > 0.2) { D.ch.push({ q: S.q, f: (l.y1 - S.P.y) / (l.y1 - l.y0), t: S.age }); if (D.ch.length > 1) S.tone(500 + D.ch.length * 18, 0.06, 'triangle', 0.03); } } D.n = n; },
   draw(S, c) { const k = z(S); let a = null; for (const b of S.data.ch) { const x = S.xq(b.q) - 8, l = S.ln(b.q), y = l.y1 - b.f * (l.y1 - l.y0) + 26 * k; if (a && x > -80) { c.strokeStyle = '#17131f'; c.lineWidth = 7; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(x, y); c.stroke(); c.strokeStyle = '#8f9bb3'; c.lineWidth = 3; c.setLineDash([7, 5]); c.stroke(); c.setLineDash([]); } a = [x, y]; } for (const b of S.data.ch) { const x = S.xq(b.q) - 8, l = S.ln(b.q), y = l.y1 - b.f * (l.y1 - l.y0) + 26 * k; if (x > -60) S.spr(c, 'genesis/block', 4, S.age - b.t < 0.35 ? 1 : 0, x, y, (56 + Math.max(0, 0.2 - (S.age - b.t)) * 120) * k); } },
 });
 
 // 2010-05-22: two pizzas, the first thing anyone bought with it
-STG.reg('pizza', { init(S) { S.heart(5, 0.7, 'pizza'); S.heart(6.4, 0.3, 'pizza'); } });
+STG.reg('pizza', { init(S) { S.heart(S.L(5), 0.7, 'pizza'); S.heart(S.L(6.4), 0.3, 'pizza'); } });
 
 // autumn 2010: the first surge. The world stops until the player has tried the super jump. In December the man who wrote it all signs off for good: his account goes dark as we pass
 STG.reg('bubble1', { how: '2011-03-20', stop: 'super', init(S) { const q0 = S.qd('2010-12-13'); S.data.q0 = q0; S.put({ q: q0 + 1, f: 0.2, draw: (c, x, y) => { const on = S.q < q0 + 0.3, k = z(S) * 1.15; c.translate(x, y); c.scale(k, k);
@@ -2189,8 +2194,8 @@ const shutters = (S) => (c, x, t, gt, gb, b) => {
   one(t - 4, gt, false); one(gb, b + 4, true); S.spr(c, 'gox/lamp', 2, Math.floor(S.age * 6) % 2, x, t - 12 * z(S), 42 * z(S));
 };
 // once you are through, the door slams shut behind you: the gap snaps closed, the screen jolts, a heavy clang
-STG.reg('gox', { init(S) { const shut = {}; [[5.6, 0.62], [7.2, 0.38], [8.8, 0.62], [10.4, 0.4]].forEach(([q, c], i) => S.gate({ q, w: 54 * z(S), c: (t) => c + Math.sin(t * 1.7 + i * 1.5) * 0.05, g: () => shut[i] == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - shut[i]) / 0.11), why: '关上的提款门', draw: shutters(S),
-    pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(11.4, 0.7, 'red'); } });
+STG.reg('gox', { init(S) { const shut = {}; [[5.6, 0.62], [7.2, 0.38], [8.8, 0.62], [10.4, 0.4]].forEach(([q, c], i) => S.gate({ q: S.L(q), w: 54 * z(S), c: (t) => c + Math.sin(t * 1.7 + i * 1.5) * 0.05, g: () => shut[i] == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - shut[i]) / 0.11), why: '关上的提款门', draw: shutters(S),
+    pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(S.L(11.4), 0.7, 'red'); } });
 
 // 2017: the lane opens, worthless coins rain down; on 4 September one stamp ends it
 const RAIN = [[2, '漏气的空气币'], [4, '漏气的空气币'], [5, '漏气的空气币'], [0, '空气币的白皮书'], [2, '漏气的空气币'], [3, '空气币的火箭']];
@@ -2220,17 +2225,17 @@ STG.reg('c312', { fall: ['2020-03-07', '2020-03-12', '2020-03-13'], how: 1, stop
 
 // DeFi summer: gather yam and sushi; the yam rots within days (August 2020); the unicorn hands out a heart (Uniswap's airdrop, 17 September)
 STG.reg('defi', { init(S) {
-  S.heart(5.2, 0.3, 'yam', () => { S.data.yam = 1; S.tail.add('yam'); }); S.heart(7.3, 0.71, 'sushi', () => S.tail.add('sushi')); wreck(S, [[6.3, 0.8], [8.6, 0.2]], '跑路的资金池');
-  S.heart(10, (t) => 0.5 + Math.sin(t * 2.4) * 0.26, 'uni', () => S.tail.add('uni'));
+  S.heart(S.L(5.2), 0.3, 'yam', () => { S.data.yam = 1; S.tail.add('yam'); }); S.heart(S.L(7.3), 0.71, 'sushi', () => S.tail.add('sushi')); wreck(S, [[S.L(6.3), 0.8], [S.L(8.6), 0.2]], '跑路的资金池');
+  S.heart(S.L(10), (t) => 0.5 + Math.sin(t * 2.4) * 0.26, 'uni', () => S.tail.add('uni'));
 }, update(S) { if (!S.data.rot && S.q > 8.9) { S.data.rot = 1; S.tail.crush('yam'); if (S.data.yam) STG.rot('yam'); } } });
 
 // 2021: the dog flies along: one super jump after another, up to $60,000; then 19 May, straight down with the dog holding on
-STG.reg('doge', { fall: ['2021-05-10', '2021-05-12', '2021-05-20'], how: 0.6, init(S) { S.heart(6, 0.7, 'doge', () => { S.tail.add('doge'); S.tail.add('doge'); }); },
+STG.reg('doge', { fall: ['2021-05-10', '2021-05-12', '2021-05-20'], how: 0.6, init(S) { S.heart(S.L(6), 0.7, 'doge', () => { S.tail.add('doge'); S.tail.add('doge'); }); },
   update(S, dt) { if (!S.data.said && S.q > 5) { S.data.said = 1; S.say(S.o.npc.who, S.o.npc.late); } STG.plunge(S, dt, { make: (i) => ({ why: '519 闪崩爆仓单', draw: rubble(S, i, 23 * z(S)) }), gap: 205, step: 430 }); },
   draw(S, c) { const D = S.data, k = z(S), p = S.clamp((S.q - 0.5) / 1, 0, 1) - S.clamp((S.u - 0.95) / 0.05, 0, 1), tx = S.P.x - 64 * k, ty = S.P.y + 34 * k; if (p <= 0) return; D.x = S.lerp(-80, tx, p); D.y = D.y == null ? ty : D.y + (ty - D.y) * 0.12; const up = S.P.vy < -120; S.spr(c, 'doge/mount', 8, S.G.inv > 0.9 ? 6 : up ? 4 + Math.floor(S.age * 8) % 2 : Math.floor(S.age * 10) % 4, D.x, D.y + Math.sin(S.age * 4) * 3, 96 * k); } });
 
 // 2021: faces for sale; take one and you wear it
-STG.reg('nft', { init(S) { const D = S.data; D.head = -1; [[5.2, 0.62, 0, 'ape'], [7.4, 0.36, 1, 'punk'], [9.6, 0.64, 2, 'penguin']].forEach(([q, f, k, kind]) => S.heart(q, f, kind, () => { D.head = k; D.at = S.age; S.tone(1568, 0.3, 'sine', 0.06); if (!k) S.tail.add('ape'); })); },
+STG.reg('nft', { init(S) { const D = S.data; D.head = -1; [[5.2, 0.62, 0, 'ape'], [7.4, 0.36, 1, 'punk'], [9.6, 0.64, 2, 'penguin']].forEach(([q, f, k, kind]) => S.heart(S.L(q), f, kind, () => { D.head = k; D.at = S.age; S.tone(1568, 0.3, 'sine', 0.06); if (!k) S.tail.add('ape'); })); },
   // the face you wear changes how you fly: the ape leaps, the punk hops small and quick, the penguin glides
   feel: (S) => S.u > 0.985 ? null : [{ f: 1.2, g: 1.2 }, { f: 0.78, g: 0.9 }, { f: 0.72, g: 0.45 }][S.data.head],
   over(S, c) { const D = S.data; if (D.head < 0 || S.u > 0.985) return; const j = S.clamp(S.G.jelly || 0, -0.35, 0.35), t = S.lerp(1.9, 1, Math.min(1, (S.age - D.at) * 5)); c.translate(S.P.x + 2, S.P.y - 14 - j * 20); c.scale(t * (1 - j * 0.6), t * (1 + j * 0.6)); S.spr(c, 'nft/heads', 3, D.head, 0, 0, 55); } });
@@ -2247,7 +2252,7 @@ STG.reg('luna', { floorWhy: '印出来的 LUNA', floor: (S, q) => pile(S, q), in
 // Nov 2022: the lane opens again: pop-ups and FTT come at you, the withdrawal never goes through; a key at the end (your own keys)
 const card = (S, name, text, w, h) => (c, x, y) => { if (!S.spr(c, name, 1, 0, x, y, h, { w })) S.box(x - w / 2, y - h / 2, w, h, 8, '#fff', '#e5344a'); const post = name === 'ftx/post', big = !S.mobile && !S.short; const L = _t(text).split('|'); L.forEach((s, i) => S.text(c, s, x + (post ? w * 0.1 : 0), y + (post ? 0 : h * 0.1) + (i - (L.length - 1) / 2) * (big ? 32 : 17) + (big ? 11 : 6), { size: big ? 32 : 16, fill: '#22304a', edge: 'rgba(0,0,0,0)', o: 0 })); };
 STG.reg('ftx', { dodge: [5.6, 12.2],
-  init(S) { S.data.n = 0; S.data.i = 0; S.heart(13.1, 0.7, 'key'); },
+  init(S) { S.data.n = 0; S.data.i = 0; S.heart(S.L(13.1), 0.7, 'key'); },
   update(S, dt) { const D = S.data, d = STG.cur.dg, k = z(S), a = S.area; if (S.q < d[0] - 1 || S.q > d[1] - 2) return; D.n -= dt; if (D.n > 0) return; D.n += S.lerp(S.mobile ? 0.6 : 0.48, S.mobile ? 0.44 : 0.36, (S.q - d[0]) / 6); const i = D.i++, aim = i % 3 === 1 ? S.P.y : S.rand(a.y0 + 40, a.y1 - 40), v = S.W * 0.22 + 170 * S.U;
     if (i % 4 === 2) { const post = i % 8 === 6, big = !S.mobile && !S.short, w = big ? 220 : 132, h = big ? 112 : 76, y = S.clamp(aim, a.y0 + h / 2, a.y1 - h / 2); S.mv.push({ x: S.W + w / 2, y, vx: -v * 0.8, vy: 0, w: w * 0.92, h: h * 0.88, why: post ? '“资产没问题”' : '提款失败', draw: card(S, post ? 'ftx/post' : 'ftx/popup', post ? '资产|没问题' : '提款|失败', w, h) }); S.tone(post ? 520 : 880, 0.06, 'square', 0.025); }
     else { const r = 24 * k; S.mv.push({ x: S.W + 40, y: aim, vx: -v * S.rand(0.95, 1.25), vy: S.rand(-26, 26) * S.U, r, why: '崩盘的平台币 FTT', draw: (c, x, y) => { S.danger(c, x, y, r); S.spr(c, 'ftx/ftt', 4, S.age * 10, x, y, r * 2.3); } }); } } });
@@ -2258,7 +2263,7 @@ STG.reg('etf', { update(S, dt) { if (Math.random() < dt * 22) S.part({ x: -10, y
 
 // 2025: one new coin after another, your leveraged position runs up; 10 October: dark, and it is zero
 STG.reg('meme', { auto: (S) => S.data.t0 != null && S.age - S.data.t0 < 2.9,
-  init(S) { const D = S.data; D.v = 100; D.show = 100; D.n = S.G.flaps || 0; D.qb = S.qd('2025-10-10'); const up = (k) => () => { D.v *= 4; S.tail.add(k); }; S.heart(5, 0.71, 'prez', up('prez')); wick(S, S.qd('2025-04-07'), 0.62); wreck(S, [[7.6, 0.2], [9, 0.8]], '别人爆掉的仓位'); S.heart(Math.min(D.qb - 1.1, 11.2), 0.3, 'bnl', up('bnl')); },
+  init(S) { const D = S.data; D.v = 100; D.show = 100; D.n = S.G.flaps || 0; D.qb = S.qd('2025-10-10'); const up = (k) => () => { D.v *= 4; S.tail.add(k); }; S.heart(S.L(5), 0.71, 'prez', up('prez')); wick(S, S.qd('2025-04-07'), 0.62); wreck(S, [[S.L(7.6), 0.2], [S.L(9), 0.8]], '别人爆掉的仓位'); S.heart(Math.min(D.qb - 1.1, S.L(11.2)), 0.3, 'bnl', up('bnl')); },
   update(S, dt) { const D = S.data; if (D.t0 == null) { const n = S.G.flaps || 0; if (S.q > 4.2 && n > D.n) D.v *= 1.13 ** (n - D.n); D.n = n; D.show += (D.v - D.show) * Math.min(1, dt * 5); if (S.q >= D.qb) { D.t0 = S.age; S.mute(2.6); S.buzz(120); S.dark = 1; } }
     else { const t = S.age - D.t0; S.dark = t < 2.2 ? 1 : S.clamp(1 - (t - 2.2) / 0.7, 0, 1); D.show = t < 0.9 ? D.show * Math.exp(-dt * 7) : 0; if (t > 2.3 && !D.said) { D.said = 1; S.tail.size('prez', 0.45); S.tail.size('bnl', 0.6); STG.queue.push({ who: '2025 年 10 月 10 日', text: '关税消息突然砸盘，高杠杆踩踏，一天爆掉 190 亿美元！', t: 0, life: 3 }); } } },
   over(S, c) { const D = S.data, k = z(S), t = D.t0 == null ? -1 : S.age - D.t0; if (S.q < 4.2 || t > 2.9) return; const x = S.P.x, y = S.P.y - 46 * k; if (t >= 0 && t < 0.7) S.spr(c, 'meme/boom', 4, Math.min(3, Math.floor(t * 8)), x, y - 34, 96 * k); S.text(c, '$' + Math.round(D.show).toLocaleString('en-US'), x, y - 6, { size: 32, fill: t >= 0 ? '#ff5b6e' : '#8ff0c0' }); } });
@@ -2589,6 +2594,7 @@ function readSafe() { const c = getComputedStyle(safeEl); SAFE.t = parseFloat(c.
 const DPR_STEPS = [2, 1.5, 1], PX_BUDGET = 3.0e6; let DPR_MAX = 2;
 function resize() {
   VW = innerWidth; VH = innerHeight; readSafe();
+  { const dp = document.getElementById('devPanel'); if (dp) { VH = Math.max(240, innerHeight - dp.offsetHeight); cv.style.height = VH + 'px'; } }
   if (Q.has('vw')) { VW = +Q.get('vw'); VH = +Q.get('vh'); }      // test harness: fixed virtual size
   { const dev = Math.min(DPR_MAX, window.devicePixelRatio || 1); DPR = DPR_STEPS.find(d => d <= dev && VW * VH * d * d <= PX_BUDGET) || 1; if (dev < 1) DPR = dev; }
   MOBILE = VW < 700; SHORT = VH < 480; GAP = (MOBILE ? 0.22 : 0.228) * CONFIG.room;   // phones ran ~45% vs desktop ~36% for the human bot; this brings them level
@@ -3817,7 +3823,7 @@ function drawLanePrices() {
   const kR = Math.max(0, Math.floor(kAtX(VW + 60))), kL = Math.min(N - 1, Math.ceil(kAtX(-60)));
   ctx.save(); ctx.font = `${MOBILE ? 26 : 32}px ${PIX}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const yr = (k) => new Date(dayMs(k)).getUTCFullYear(); let lastX = null;
-  if (FUSE) { const gap = (MOBILE ? 170 : 240) / PXW, key = cOf(0) + '|' + gap; if (TAGK.key !== key) { TAGK.key = key; TAGK.set = new Set(); let last = null; const mo = (q) => new Date(dayMs(q)).getUTCMonth();
+  if (FUSE) { const gap = Math.max(MOBILE ? 170 : 240, VW * 0.52) / PXW, key = cOf(0) + '|' + gap; if (TAGK.key !== key) { TAGK.key = key; TAGK.set = new Set(); let last = null; const mo = (q) => new Date(dayMs(q)).getUTCMonth();
     for (let k = N - 2; k >= 0; k--) { if (mo(k) === mo(k + 1) || mo(k) % 3) continue; if (last != null && cOf(last) - cOf(k) < gap) continue; last = k; TAGK.set.add(k); } } }
   for (let k = kR; k <= kL; k++) {
     const mo = (q) => new Date(dayMs(q)).getUTCMonth(); if (k + 1 >= N || (FUSE ? !TAGK.set.has(k) : yr(k) === yr(k + 1))) continue;   // fusion: every quarter, not closer than 240 px. 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
@@ -5810,7 +5816,7 @@ if (DEV.on && STG_ON) setTimeout(() => {
   function label() {
     const o = stAt(selK), m = mvAt(selK);
     $('dvSel').innerHTML = `<b>${fmt(selK)}</b> · 关卡 <b>${o.id}</b> ${who(o)} · ${sec(o.k0, o.k1).toFixed(1)} 秒` + (m ? ` · ${m.up ? '📈' : '📉'} <b>${m.name}</b> ${sec(m.kA, m.kB).toFixed(1)} 秒` : '') + ` · 全程 ${Math.round(total())} 秒`;
-    $('dvSt').value = SP.st[o.id] || 1; $('dvStV').textContent = '×' + (+$('dvSt').value).toFixed(2);
+    $('dvSt').value = SP.st[o.id] ?? STG.stDef[o.id] ?? 1; $('dvStV').textContent = '×' + (+$('dvSt').value).toFixed(2);
     $('dvMvL').style.opacity = m ? 1 : 0.35; $('dvMv').disabled = !m; $('dvMv').value = m ? SP.mv[m.name] || 1 : 1; $('dvMvV').textContent = m ? '×' + (+$('dvMv').value).toFixed(2) : '不在涨跌段';
     $('dvAll').value = SP.all || 1; $('dvAllV').textContent = '×' + (+SP.all || 1).toFixed(2);
     $('dvRoom').value = CONFIG.room; $('dvRoomV').textContent = (+CONFIG.room).toFixed(2) + (Math.abs(CONFIG.room - DEV.room0) < 0.005 ? '（旧版）' : '');
@@ -5821,7 +5827,7 @@ if (DEV.on && STG_ON) setTimeout(() => {
     c2.setTransform(dpr, 0, 0, dpr, 0, 0); c2.clearRect(0, 0, W, H); c2.font = '11px -apple-system,system-ui,sans-serif'; c2.textBaseline = 'middle';
     const so = stAt(selK);
     STG.order.forEach((o, i) => { const x0 = xK(o.k0, W), x1 = xK(o.k1, W); c2.fillStyle = i % 2 ? '#2b3352' : '#353e62'; c2.fillRect(x0, 0, x1 - x0, H);
-      if (SP.st[o.id] && SP.st[o.id] !== 1) { c2.fillStyle = 'rgba(247,147,26,.25)'; c2.fillRect(x0, H - 6, x1 - x0, 6); }
+      if ((SP.st[o.id] ?? STG.stDef[o.id] ?? 1) !== 1) { c2.fillStyle = 'rgba(247,147,26,.25)'; c2.fillRect(x0, H - 6, x1 - x0, 6); }
       if (x1 - x0 > 34) { c2.fillStyle = '#aab4d4'; c2.textAlign = 'left'; c2.save(); c2.beginPath(); c2.rect(x0, 0, x1 - x0, H); c2.clip(); c2.fillText(o.id, x0 + 4, H - 12); c2.restore(); } });
     MOVES.forEach(m => { const x0 = xK(m.kA, W), x1 = xK(m.kB, W); c2.fillStyle = m.up ? 'rgba(60,210,130,.85)' : 'rgba(240,80,90,.85)'; c2.fillRect(x0, 4, Math.max(2, x1 - x0), 18);
       if (SP.mv[m.name] && SP.mv[m.name] !== 1) { c2.strokeStyle = '#f7931a'; c2.lineWidth = 2; c2.strokeRect(x0, 4, Math.max(2, x1 - x0), 18); } });
@@ -5848,9 +5854,9 @@ if (DEV.on && STG_ON) setTimeout(() => {
   $('dvGod').checked = !!CONFIG.infiniteHearts; $('dvGod').onchange = (e) => { CONFIG.infiniteHearts = mem.god = e.target.checked; remember(); };
   $('dvRst').onclick = () => { if (!confirm('把所有速度改回 ×1、航道宽度改回旧版？')) return; SP.all = 1; SP.st = {}; SP.mv = {}; CONFIG.room = DEV.room0; try { localStorage.removeItem('fusionRoom'); } catch (e) {} save(); buildBands(); rebuild(); };
   $('dvExp').onclick = () => { const out = JSON.stringify({ room: CONFIG.room, all: SP.all, st: Object.fromEntries(Object.entries(SP.st).filter(([, v]) => v !== 1)), mv: Object.fromEntries(Object.entries(SP.mv).filter(([, v]) => v !== 1)), npc: DEV.slow }); try { navigator.clipboard.writeText(out); } catch (e) {} prompt('已复制，发给 Claude 就能写成默认值：', out); };
-  $('dvHide').onclick = () => { const r = $('dvRow'), h = cv2.style.display === 'none'; cv2.style.display = h ? 'block' : 'none'; [...r.children].forEach((el, i) => { if (i > 1 && el.id !== 'dvHide') el.style.display = h ? '' : 'none'; }); $('dvHide').textContent = h ? '收起' : '展开'; mem.hid = !h; remember(); };
+  $('dvHide').onclick = () => { const r = $('dvRow'), h = cv2.style.display === 'none'; cv2.style.display = h ? 'block' : 'none'; [...r.children].forEach((el, i) => { if (i > 1 && el.id !== 'dvHide') el.style.display = h ? '' : 'none'; }); $('dvHide').textContent = h ? '收起' : '展开'; mem.hid = !h; remember(); resize(); };
   setInterval(() => { draw(); $('dvNow').textContent = G.phase === 'play' ? `正在 ${dateAt(G.s)} · ${STG.cur ? STG.cur.id : ''}${STG.inMove && STG.inMove(G.s) ? ' · 涨跌段' : ''}${STG.slowK < 0.99 ? ' · NPC 慢放' : ''} · 已飞 ${Math.round(G.runTime || 0)} 秒` : ''; }, 200);
-  addEventListener('resize', draw); label(); draw(); if (mem.hid) $('dvHide').onclick();
+  addEventListener('resize', draw); label(); draw(); if (mem.hid) $('dvHide').onclick(); resize();
 }, 0);
 if (Q.has('tune')) {
   const SLIDERS = [
@@ -6008,7 +6014,7 @@ if (Q.has('prof')) { window.__CFG = CONFIG; window.__PROF = {}; const W = (n, f)
   try { if (typeof update === 'function') update = W('update', update); } catch (e) {}
   try { if (typeof posterize === 'function') posterize = W('posterize', posterize); } catch (e) {}
 }
-if (STG_ON) STG.bind({ MOVES, closeAt: dayClose, MRES, get CH() { return CH_BOT - CH_TOP; }, cOf, kC, SC, kAtX, targetV, setMap: (m) => { CMAP = m; scS = NaN; }, get PXW() { return PXW; }, get HSC() { return HSC; }, G, CONFIG, BOT, END_K, PIX, kOf, xOf, yOf, Lof, lane, camera, hurt, sfx, drawGates, buzz, burst, pxText, roundRect, win, drawPlayer, wrap: wrapText,
+if (STG_ON) STG.bind({ MOVES, closeAt: dayClose, MRES, get CH() { return CH_BOT - CH_TOP; }, get CH_BOT() { return CH_BOT; }, cOf, kC, SC, kAtX, targetV, setMap: (m) => { CMAP = m; scS = NaN; }, get PXW() { return PXW; }, get HSC() { return HSC; }, G, CONFIG, BOT, END_K, PIX, kOf, xOf, yOf, Lof, lane, camera, hurt, sfx, drawGates, buzz, burst, pxText, roundRect, win, drawPlayer, wrap: wrapText,
   priceAt: (k) => dailyClose(dayMs(k)), beep: (f, d = 0.15, type = 'square', v = 0.03) => { if (G.music) tone(f, ac().currentTime, d, type, v); }, mute: (on) => { if (master && G.music) master.gain.value = on ? 0 : 0.55; },
   get VW() { return VW; }, get VH() { return VH; }, get PX() { return PX; }, get R() { return R; }, get PHYS() { return PHYS; }, get MOBILE() { return MOBILE; }, get SHORT() { return SHORT; }, get CH_TOP() { return CH_TOP; }, get CH_BOT() { return CH_BOT; }, get VOL_BOT() { return VOL_BOT; } });
 requestAnimationFrame(frame);
