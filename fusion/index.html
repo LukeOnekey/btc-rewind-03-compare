@@ -2441,6 +2441,7 @@ if (Q.has('px')) CONFIG.pxWorld = +Q.get('px');   // 对比用：?px=0 关掉像
 const STG = window.STG, STG_ON = !!STG && STG.order.length > 0 && !Q.has('classic');
 // fusion (Niq, 2026-12-15): the old course, speed and feel under the new stages. ?newmap = Luke's map as it was
 const FUSE = STG_ON && !Q.has('newmap'); if (STG) STG.fuse = FUSE;
+if (FUSE) CONFIG.steep = 0;   // Niq 2026-12-15: the camera zooming in ~25% for six weeks around each crash made flat stretches stretch and squash; the fusion crashes are already steep chutes
 let K_L0 = null, K_L1 = null; const lateF = (k) => { if (!FUSE) return 1; if (K_L0 == null) { K_L0 = kOf('2022-01-01'); K_L1 = kOf('2023-06-01'); } const t = Math.min(1, Math.max(0, (K_L0 - k) / (K_L0 - K_L1))); return 1 - 0.4 * t * t * (3 - 2 * t); };   // fusion: from 2023 one screen holds 0.3 decades, not 0.5, so the later, smaller moves stand as tall as the early ones
 const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.8, at: null };
 DEV.spd = (() => { const d = { all: 1.25, st: {}, mv: {} };   // Niq's settings of 2026-12-15 are the defaults: all ×1.25, NPC ×0.8, lane 0.85, pizza ×1.5
