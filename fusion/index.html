@@ -1781,7 +1781,7 @@ function buildMap() {
   for (const o of STG.order) { o.lq = mL ? (q) => (E.cOf(o.k0) - E.cOf(kL(cL(o.k0) - q * RATE))) / RATE : null; o.len = (E.cOf(o.k0) - E.cOf(o.k1)) / RATE; const d = o.def.dodge; o.dg = d && d.map(q => typeof q === 'string' ? (E.cOf(o.k0) - E.cOf(E.kOf(q))) / RATE : o.lq ? o.lq(q) : q);
     if (o.fall) { const f = o.fw = o.fall, c = E.cOf(o.k0); f.c0 = E.cOf(f.k0); f.c1 = E.cOf(f.k1); o.dg = [(c - f.c0) / RATE - 0.3, (c - f.c1) / RATE + (E.MOBILE ? 0.95 : 0.4)]; } if (o.rise) { o.rise.c0 = E.cOf(o.rise.k0); o.rise.c1 = E.cOf(o.rise.k1); } }
 }
-STG.stDef = { luna: 0.4 };   // these stages are a set piece (withdrawal doors, FTX dodging, LUNA pile): give it room
+STG.stDef = { luna: 0.4, pizza: 1.5 };   // these stages are a set piece (withdrawal doors, FTX dodging, LUNA pile): give it room
 STG.rebuild = () => buildMap();
 // ---------- a crash on the map itself ----------
 STG.chute = (k) => { for (const o of STG.order) { const f = o.fw; if (f && k < f.k0 + 4 && k > f.k1 - 4) { const c = E.cOf(k); return c < f.c0 + 16 && c > f.c1 - 20 ? f : null; } } return null; };
@@ -2402,11 +2402,12 @@ const STG = window.STG, STG_ON = !!STG && STG.order.length > 0 && !Q.has('classi
 // fusion (Niq, 2026-12-15): the old course, speed and feel under the new stages. ?newmap = Luke's map as it was
 const FUSE = STG_ON && !Q.has('newmap'); if (STG) STG.fuse = FUSE;
 let K_L0 = null, K_L1 = null; const lateF = (k) => { if (!FUSE) return 1; if (K_L0 == null) { K_L0 = kOf('2022-01-01'); K_L1 = kOf('2023-06-01'); } const t = Math.min(1, Math.max(0, (K_L0 - k) / (K_L0 - K_L1))); return 1 - 0.4 * t * t * (3 - 2 * t); };   // fusion: from 2023 one screen holds 0.3 decades, not 0.5, so the later, smaller moves stand as tall as the early ones
-const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.6, at: null };
-DEV.spd = (() => { const d = { all: 1, st: {}, mv: {} }; try { const v = JSON.parse(localStorage.getItem('fusionSpeed') || 'null'); if (v && typeof v === 'object') return { all: +v.all || 1, st: v.st || {}, mv: v.mv || {} }; } catch (e) {} return d; })();
+const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.8, at: null };
+DEV.spd = (() => { const d = { all: 1.25, st: {}, mv: {} };   // Niq's settings of 2026-12-15 are the defaults: all ×1.25, NPC ×0.8, lane 0.85, pizza ×1.5
+ try { const v = JSON.parse(localStorage.getItem('fusionSpeed') || 'null'); if (v && typeof v === 'object') return { all: +v.all || 1.25, st: v.st || {}, mv: v.mv || {} }; } catch (e) {} return d; })();
 try { const v = localStorage.getItem('fusionSlow'); if (v && !Q.has('slow')) DEV.slow = +v; } catch (e) {}
 if (STG) STG.spd = DEV.spd;
-DEV.room0 = CONFIG.room; try { const r = localStorage.getItem('fusionRoom'); if (r && !Q.has('room') && FUSE) CONFIG.room = +r; } catch (e) {}   // the 2026-12-14 redesign (stages.js); ?classic = the old course
+if (FUSE) CONFIG.room = 0.85; DEV.room0 = CONFIG.room; try { const r = localStorage.getItem('fusionRoom'); if (r && !Q.has('room') && FUSE) CONFIG.room = +r; } catch (e) {}   // the 2026-12-14 redesign (stages.js); ?classic = the old course
 const BOT = Q.has('bot') ? (Q.get('bot') || 'perfect') : null;
 
 // ================= data =================
@@ -5952,7 +5953,7 @@ if (DEV.on && STG_ON) setTimeout(() => {
   $('dvRoom').oninput = (e) => { CONFIG.room = +e.target.value; try { localStorage.setItem('fusionRoom', String(CONFIG.room)); } catch (er) {} buildBands(); rebuild(); }; $('dvRoom').onchange = go;
   $('dvSlow').oninput = (e) => { DEV.slow = +e.target.value; save(); label(); };
   $('dvGod').checked = !!CONFIG.infiniteHearts; $('dvGod').onchange = (e) => { CONFIG.infiniteHearts = mem.god = e.target.checked; remember(); };
-  $('dvRst').onclick = () => { if (!confirm('把所有速度改回 ×1、航道宽度改回旧版？')) return; SP.all = 1; SP.st = {}; SP.mv = {}; CONFIG.room = DEV.room0; try { localStorage.removeItem('fusionRoom'); } catch (e) {} save(); buildBands(); rebuild(); };
+  $('dvRst').onclick = () => { if (!confirm('把所有参数改回默认（全局 ×1.25、NPC ×0.8、航道 0.85、披萨关 ×1.5）？')) return; SP.all = 1.25; SP.st = {}; SP.mv = {}; DEV.slow = 0.8; CONFIG.room = DEV.room0; try { localStorage.removeItem('fusionRoom'); } catch (e) {} save(); buildBands(); rebuild(); };
   $('dvExp').onclick = () => { const out = JSON.stringify({ room: CONFIG.room, all: SP.all, st: Object.fromEntries(Object.entries(SP.st).filter(([, v]) => v !== 1)), mv: Object.fromEntries(Object.entries(SP.mv).filter(([, v]) => v !== 1)), npc: DEV.slow }); try { navigator.clipboard.writeText(out); } catch (e) {} prompt('已复制，发给 Claude 就能写成默认值：', out); };
   $('dvHide').onclick = () => { const r = $('dvRow'), h = cv2.style.display === 'none'; cv2.style.display = h ? 'block' : 'none'; [...r.children].forEach((el, i) => { if (i > 1 && el.id !== 'dvHide') el.style.display = h ? '' : 'none'; }); $('dvHide').textContent = h ? '收起' : '展开'; mem.hid = !h; remember(); resize(); };
   setInterval(() => { draw(); $('dvNow').textContent = G.phase === 'play' ? `正在 ${dateAt(G.s)} · ${STG.cur ? STG.cur.id : ''}${STG.inMove && STG.inMove(G.s) ? ' · 涨跌段' : ''}${STG.slowK < 0.99 ? ' · NPC 慢放' : ''} · 已飞 ${Math.round(G.runTime || 0)} 秒` : ''; }, 200);
