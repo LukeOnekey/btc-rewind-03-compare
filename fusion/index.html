@@ -2089,7 +2089,9 @@ function heartPic(kind) {   // drawn once per kind: white sticker edge, dark edg
   g.fillStyle = '#fff'; each((x, y) => { g.fillRect(x - 2 * q, y - q, 5 * q, 3 * q); g.fillRect(x - q, y - 2 * q, 3 * q, 5 * q); }); g.fillStyle = '#2a1420'; each((x, y) => { g.fillRect(x - q, y, 3 * q, q); g.fillRect(x, y - q, q, 3 * q); });
   each((x, y, i, j) => { g.fillStyle = j > 7 ? lo : hi; g.fillRect(x, y, q, q); });
   if (im) { g.save(); g.beginPath(); each((x, y) => g.rect(x, y, q + 0.5, q + 0.5)); g.clip(); const fw = im.naturalWidth / n, fh = src === 'tail' ? 128 : im.naturalHeight, h = 12.4 * q * z; g.imageSmoothingQuality = 'high'; g.drawImage(im, fw * f, 0, fw, fh, W / 2 - h * fw / fh / 2, 7.6 * q - h / 2, h * fw / fh, h); g.restore(); }
-  else { g.fillStyle = '#ffd0d6'; g.fillRect(5 * q, 4 * q, 2 * q, q); g.fillRect(4 * q, 5 * q, q, 2 * q); }
+  else { g.fillStyle = '#ffd0d6'; g.fillRect(5 * q, 4 * q, 2 * q, q); g.fillRect(4 * q, 5 * q, q, 2 * q);
+    if (STG.fuse) { const B = ['..#.#..', '.#####.', '..#...#', '..#...#', '..####.', '..#...#', '..#...#', '.#####.', '..#.#..'], px = (fn) => B.forEach((r, j) => [...r].forEach((v, i) => { if (v === '#') fn((i + 6) * q, (j + 3) * q); }));   // Niq 2026-12-15: a ₿ printed on the plain heart (lives and pick-ups)
+      g.fillStyle = 'rgba(90,10,25,0.6)'; px((x, y) => g.fillRect(x, y + q, q, q)); g.fillStyle = '#fff6e6'; px((x, y) => g.fillRect(x, y, q, q)); } }
   return HC[kind] = c;
 }
 function bigHeart(c, kind, x, y, h, t) { const p = heartPic(kind); if (!p) return; const b = 1 + Math.max(0, Math.sin(t * 6)) * 0.09; c.save(); c.globalAlpha = 0.5; const g = c.createRadialGradient(x, y, h * 0.2, x, y, h * 1.05); g.addColorStop(0, 'rgba(255,225,232,0.9)'); g.addColorStop(1, 'rgba(255,225,232,0)'); c.fillStyle = g; c.fillRect(x - h * 1.1, y - h * 1.1, h * 2.2, h * 2.2); c.globalAlpha = 1; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; h *= b; c.drawImage(p, x - h * p.width / p.height / 2, y - h / 2, h * p.width / p.height, h); c.restore(); }
