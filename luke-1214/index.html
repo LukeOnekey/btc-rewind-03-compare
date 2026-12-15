@@ -5211,8 +5211,8 @@ if (BOT || Q.has('sim')) {
 <script>(function(){const r=document.getElementById('sbR'),L=document.getElementById('sbL'),Qs=new URLSearchParams(location.search),m0=2009*12;
 const lab=v=>{const m=m0+(+v);return Math.floor(m/12)+'-'+String(m%12+1).padStart(2,'0');};
 const st=Qs.get('start');if(st){const y=+st.slice(0,4),mo=st.length>=7?+st.slice(5,7)-1:0;r.value=Math.max(0,Math.min(215,y*12+mo-m0));}else r.value=0;
-const upd=()=>{L.textContent=lab(r.value);};r.oninput=upd;upd();
+const upd=()=>{L.textContent=lab(r.value);window.START_AT=+r.value===0?'2009-01-03':lab(r.value)+'-01';};r.oninput=upd;upd();
 ['pointerdown','touchstart','click','keydown'].forEach(e=>document.getElementById('startBar').addEventListener(e,ev=>ev.stopPropagation()));
-document.getElementById('sbGo').onclick=()=>{window.START_AT=lab(r.value)+'-01';window.__go();r.blur();};})();</script>
+document.getElementById('sbGo').onclick=()=>{upd();window.__go();r.blur();};})();</script>
 </body>
 </html>
