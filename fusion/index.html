@@ -1728,7 +1728,11 @@ function enter(i, retry) {
   if (def.how && o.npc && o.npc.how) S.howQ = o.fw && def.how === 1 ? o.dg[0] : typeof def.how === 'string' ? S.qd(def.how) : def.how;
   if (def.init) def.init(S);
   STG.editObs(S);
+  STG.ghost = null; const o2 = STG.order[i + 1];   // the next stage's gates, built now and only drawn, so they slide in from the right edge instead of popping up mid-screen
+  if (STG.fuse && o2) try { const S2 = makeS(o2); Object.defineProperty(S2, 'q', { get: () => (E.cOf(o2.k0) - E.SC()) / RATE }); Object.defineProperty(S2, 'age', { get: () => STG.S ? STG.S.age : 0 });
+    if (STG.pureInit[o2.id] && o2.def.init) o2.def.init(S2); STG.editObs0(S2); STG.ghost = S2; } catch (e) { STG.ghost = null; }
 }
+STG.pureInit = { gox: 1 };   // stages whose init only places things (no lines, sounds or state), safe to run for the preview
 function next() {
   const o = STG.cur; if (o.def.exit) o.def.exit(STG.S);
   if (STG.i + 1 >= STG.order.length) { E.G.s = 0; STG.done = true; E.win(); return; }
@@ -2040,6 +2044,8 @@ STG.drawLane = (c) => {
   c.save(); priceTags(c, S); c.restore(); upArrows(c, S); STG.drawFall(c, S); STG.drawRise(c, S);
   if (d.draw) { c.save(); d.draw(S, c); c.restore(); }
   if (!(S.fall > 0.5)) for (const b of S.obs) if (!b.gone && b.x != null && b.x < E.VW + 200 && b.draw) { c.save(); b.gate ? b.draw(c, b.x, Math.min(b.l.y0, b.t), b.t, b.b, Math.max(b.l.y1, b.b), b) : b.draw(c, b.x, b.y, b); c.restore(); }
+  const Gh = STG.ghost; if (Gh && !(S.fall > 0.5)) for (const b of Gh.obs) { if (!b.draw || b.gaps) continue; const x = Gh.xq(b.q); if (x > E.VW + 200 || x < -220) continue; const l = Gh.ln(b.q), h = l.y1 - l.y0, v = (f) => typeof f === 'function' ? f(Gh.age) : f; b.x = x; b.l = l; c.save();
+    if (b.gate) { const g = v(b.g), m = v(b.c); b.t = l.y1 - (m + g) * h; b.b = l.y1 - (m - g) * h; b.draw(c, x, Math.min(l.y0, b.t), b.t, b.b, Math.max(l.y1, b.b), b); } else { b.y = l.y1 - v(b.f) * h; b.draw(c, x, b.y, b); } c.restore(); }
   STG.drawTail(c); for (const m of S.mv) { c.save(); m.draw(c, m.x, m.y, m); c.restore(); }
   c.save(); fallPrice(c, S); gainText(c, S); drawFloats(c, S); c.restore();
   if (S.dodging && !S.fall && !E.BOT && (S.dt0 || 0) < 2.2) { const a = 0.5 + 0.5 * Math.sin(S.age * 9), q = 34 * Math.max(0.8, S.U) + a * 6; c.fillStyle = `rgba(255,216,74,${0.55 + a * 0.45})`; for (let i = 0; i < 4; i++) { c.save(); c.translate(STG.P.x, STG.P.y); c.rotate(i * Math.PI / 2); c.beginPath(); c.moveTo(q + 10, 0); c.lineTo(q, -8); c.lineTo(q, 8); c.fill(); c.restore(); } }
@@ -2306,50 +2312,33 @@ STG.reg('meme', { auto: (S) => S.data.t0 != null && S.age - S.data.t0 < (STG.fus
 
 // the last weeks: 3 days, down 28%, and then home. Nothing to dodge this time: hands off, hold. Every tap on the way down is a sale
 STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold: '手一抖，卖在了最低点' });
-// ---------- fusion: one obstacle per era, Flappy-Bird style: pipes with a gap, each shaped by what happened then (Niq 2026-12-15) ----------
-{ const SN = (v, B) => Math.round(v / B) * B, BB = (S) => Math.max(3, Math.round(3 * z(S))), FONT = '"UnifontPx","PingFang SC",monospace';
-  const R_ = (c, B, x, y, w, h, col) => { if (h <= 0 || w <= 0) return; c.fillStyle = col; c.fillRect(SN(x, B), SN(y, B), Math.max(B, SN(w, B)), Math.max(B, SN(h, B))); };
-  const LBL = (S, c, t, x, y, col) => { const k = Math.max(1, z(S)), B = BB(S); c.save(); c.font = `${Math.round(16 * k)}px ${FONT}`; const tw = c.measureText(t).width + 12 * k; R_(c, B, x - tw / 2 - B, y - 12 * k - B, tw + 2 * B, 24 * k + 2 * B, '#0b0b10'); R_(c, B, x - tw / 2, y - 12 * k, tw, 24 * k, '#1d1a24'); c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, Math.round(x), Math.round(y)); c.restore(); };
-  // a stack of things from the gap edge outward (up: the block above the gap). Each era stacks its own thing
-  const STACK = (S, c, x, w, y0, y1, up, uh, unit, off = 0) => { if (y1 - y0 < 2) return; x += off; c.save(); c.beginPath(); c.rect(x - w * 1.2, y0 - 2, w * 2.4, y1 - y0 + 4); c.clip(); const n = Math.ceil((y1 - y0) / uh) + 1; for (let i = 0; i < n; i++) unit(c, BB(S), x, w, up ? y1 - (i + 1) * uh : y0 + i * uh, uh, i, S); c.restore(); };
-  const BOX = (c, B, x, y, w, h, body, light, dark) => { R_(c, B, x - B, y - B, w + 2 * B, h + 2 * B, '#0b0b10'); R_(c, B, x, y, w, h, body); R_(c, B, x, y, w, B, light); R_(c, B, x, y, B, h, light); R_(c, B, x, y + h - B, w, B, dark); R_(c, B, x + w - B, y, B, h, dark); };
-  const U = {
-    safe: (c, B, x, w, y, uh, i) => { const j = (i % 2 ? 1 : -1) * B; BOX(c, B, x - w / 2 + j, y + B, w, uh - 2 * B, '#8a94a6', '#c3cad6', '#4b5260'); R_(c, B, x - w / 2 + j + 3 * B, y + 4 * B, w * 0.55, uh - 8 * B, '#14171d'); BOX(c, B, x + w / 2 + j - w * 0.38, y + 3 * B, w * 0.3, uh - 6 * B, '#a3acbb', '#d4dae3', '#5b6372'); R_(c, B, x + w / 2 + j - w * 0.26, y + uh / 2 - B, 2 * B, 2 * B, '#d8c27a'); },
-    win: (c, B, x, w, y, uh, i, S) => { const j = ((i * 7) % 3 - 1) * 2 * B; BOX(c, B, x - w / 2 + j, y + B, w, uh - 2 * B, '#e8e6f0', '#ffffff', '#8f8aa0'); R_(c, B, x - w / 2 + j, y + B, w, 3 * B, '#2f5fb8'); R_(c, B, x + w / 2 + j - 3 * B, y + 2 * B, B, B, '#ff6b6b'); R_(c, B, x - w / 2 + j + 2 * B, y + uh - 6 * B, w - 4 * B, 2 * B, '#c9c5d6'); R_(c, B, x - w / 2 + j + 2 * B, y + uh - 6 * B, (w - 4 * B) * ((S.age * 0.5 + i * 0.31) % 0.9), 2 * B, '#3ad1ff'); },
-    paper: (c, B, x, w, y, uh, i) => { BOX(c, B, x - w * 0.6, y, w * 1.2, uh, '#f4efe6', '#ffffff', '#b9b2a6'); if (i === 0) { R_(c, B, x - w * 0.45, y + uh - 10 * B, w * 0.9, 2 * B, '#c8282e'); R_(c, B, x + w * 0.15, y + uh - 22 * B, 7 * B, 7 * B, '#d8393f'); R_(c, B, x + w * 0.15 + 2 * B, y + uh - 20 * B, 3 * B, 3 * B, '#f4efe6'); } for (let k = 0; k < 4; k++) R_(c, B, x - w * 0.45, y + 3 * B + k * 4 * B, w * (k === 3 ? 0.5 : 0.9), B, '#9a948a'); },
-    stone: (c, B, x, w, y, uh) => BOX(c, B, x - w / 2, y, w, uh, '#6a6070', '#8e8496', '#3a333f'),
-    rig: (c, B, x, w, y, uh, i, S) => { const j = (i % 2 ? 2 : -2) * B; BOX(c, B, x - w / 2 + j, y + B, w, uh - 2 * B, '#3f4652', '#6c7480', '#1d2027'); for (let k = 0; k < 2; k++) { const fx = x - w / 4 + j + k * w / 2; R_(c, B, fx - 4 * B, y + uh / 2 - 4 * B, 8 * B, 8 * B, '#14171c'); R_(c, B, fx - 3 * B + ((Math.floor(S.age * 12) + k) % 2) * 2 * B, y + uh / 2 - B, 4 * B, 2 * B, '#9aa3ad'); } R_(c, B, x + w / 2 + j - 4 * B, y + 3 * B, B, B, (Math.floor(S.age * 4) + i) % 3 ? '#38e07b' : '#0f3a22'); R_(c, B, x - w / 2 + j + 2 * B, y + 3 * B, w * 0.3, B, '#e0b44a'); },
-    blast: (c, B, x, w, y, uh, i) => { BOX(c, B, x - w / 2, y, w, uh, '#2b2b2b', '#4a4a4a', '#151515'); for (let k = -2; k < 5; k++) { c.save(); c.beginPath(); c.rect(x - w / 2 + B, y + B, w - 2 * B, uh - 2 * B); c.clip(); for (let t = 0; t < uh; t += B) R_(c, B, x - w / 2 + k * w / 3 + t * 0.9, y + t, w / 6, B, '#f2c230'); c.restore(); } R_(c, B, x - w / 2 - 2 * B, y + uh / 2 - B, 2 * B, 3 * B, '#9aa0a8'); R_(c, B, x + w / 2, y + uh / 2 - B, 2 * B, 3 * B, '#9aa0a8'); },
-    tank: (c, B, x, w, y, uh, i, S) => { BOX(c, B, x - w * 0.6, y, w * 1.2, uh, '#1e4f86', '#4f8fd6', '#0f2a4a'); R_(c, B, x - w * 0.6 + B, y + uh * 0.45, w * 1.2 - 2 * B, uh * 0.55 - B, '#2e7fd6'); R_(c, B, x - w * 0.6 + B, y + uh * 0.45 + Math.round(Math.sin(S.age * 4 + i) * 1.5) * B, w * 1.2 - 2 * B, B, '#9cc8ff'); R_(c, B, x - B, y + uh, 2 * B, 3 * B + ((S.age * 8) % 4) * B, '#6fb2ff'); },
-    rug: (c, B, x, w, y, uh, i) => { BOX(c, B, x - w * 0.7, y, w * 1.4, uh, '#b8323a', '#e0606a', '#5e1720'); R_(c, B, x - w * 0.7 + B, y + 2 * B, w * 1.4 - 2 * B, B, '#e3b23c'); R_(c, B, x - w * 0.7 + B, y + uh - 3 * B, w * 1.4 - 2 * B, B, '#e3b23c'); for (let k = 0; k < 3; k++) R_(c, B, x - w * 0.4 + k * w * 0.35, y + uh / 2 - B, 2 * B, 2 * B, '#e3b23c'); },
-    coins: (c, B, x, w, y, uh, i) => { for (let k = 0; k < 2; k++) { const cx = x - w * 0.28 + k * w * 0.56 + ((i + k) % 2 ? B : -B); R_(c, B, cx - w * 0.3 - B, y, w * 0.6 + 2 * B, uh, '#0b0b10'); R_(c, B, cx - w * 0.3, y + B, w * 0.6, uh - 2 * B, '#f5d04c'); R_(c, B, cx - w * 0.3, y + B, w * 0.6, B, '#fff1a6'); R_(c, B, cx - w * 0.3, y + uh - 2 * B, w * 0.6, B, '#9c7410'); R_(c, B, cx - B, y + 2 * B, 2 * B, uh - 4 * B, '#5b3aa8'); } },
-    brick: (c, B, x, w, y, uh, i) => { BOX(c, B, x - w / 2, y, w, uh, '#7a3346', '#a8506a', '#3d1622'); R_(c, B, x - w / 2 + (i % 2 ? w / 2 : w / 4), y + B, B, uh - 2 * B, '#3d1622'); },
-  };
-  const two = (top, bot, uhT, uhB, sign, col) => (S) => (c, x, t, gt, gb, b, ob) => { const w = ob.w; STACK(S, c, x, w, t - 4, gt, true, uhT(w), U[top]); STACK(S, c, x, w, gb, b + 4, false, (uhB || uhT)(w), U[bot || top], ob.off || 0); if (sign) LBL(S, c, sign, x, gt - 18 * z(S), col || '#ffd27a'); };
-  const slam = (S, b, k = 0.45) => { STG.quake = Math.max(STG.quake || 0, k); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 20, 300); };
-  const near = (S, q, lead) => Math.min(1, Math.max(0, (S.q - (q - lead)) / lead));   // 0 → 1 as the gate comes in over `lead` seconds
-  // 2025 leverage: one wall, three slots: 10x wide, 50x tight, 100x a crack. Just before 10.10 the 100x slot is shut
-  const LEV = [[0.52, 0.97, '10x', 10], [0.27, 0.43, '50x', 50], [0.07, 0.17, '100x', 100]];   // 10x: 7× the rider; 50x: 3×; 100x: a crack, optional
-  const lever = (S) => (c, x, t, gt, gb, b, ob) => { const w = ob.w, l = ob.l, h = l.y1 - l.y0, Y = (f) => l.y1 - f * h; let y = Math.min(l.y0, t) - 4, k = 0;
-    const open = [...ob.slots].sort((a, b2) => b2[1] - a[1]); for (const [lo, hi] of open) { STACK(S, c, x, w, y, Y(hi), true, w * 0.4, U.brick); y = Y(lo); k++; } STACK(S, c, x, w, y, Math.max(l.y1, b) + 4, false, w * 0.4, U.brick);
-    LEV.forEach(([lo, hi, n], i) => { const on = ob.slots.some(o => o[2] === n); LBL(S, c, on ? n : n + ' 爆仓', x - w * 1.3, (Y(lo) + Y(hi)) / 2, on ? ['#9ff0b4', '#ffd27a', '#ff8a8a'][i] : '#ff4d4d'); }); };
-  // 2026 AI × quantum: a scanning beam sweeps the lane; slip through above or below it
-  const beam = (S) => (c, x, t, gt, gb, b, ob) => { const w = ob.w, B = BB(S), l = ob.l, h = l.y1 - l.y0, by = l.y1 - ob.bc * h, bh = ob.bh * h;
-    R_(c, B, x - B, l.y0, 2 * B, h, '#1bb6d655'); R_(c, B, x - w / 2 - B, by - bh - B, w + 2 * B, bh * 2 + 2 * B, '#0b0b10'); R_(c, B, x - w / 2, by - bh, w, bh * 2, '#1bb6d6'); R_(c, B, x - w / 2, by - bh / 3, w, bh / 1.5, '#e8ffff');
-    for (let j = 0; j < 8; j++) R_(c, B, x - w / 2 + ((S.age * 140 + j * 37) % w), by - bh - 2 * B - ((j * 13) % 4) * B, B, B, '#9ff8ff');
-    const dy = l.y0 + 2 * B; R_(c, B, x - 7 * B, dy, 14 * B, 9 * B, '#0b0b10'); R_(c, B, x - 6 * B, dy + B, 12 * B, 7 * B, '#c9a24a'); R_(c, B, x - 4 * B, dy + 3 * B, 8 * B, 3 * B, '#3b2c10'); LBL(S, c, 'AI 量子', x, dy + 20 * z(S), '#9ff8ff'); };
-  const G_ = (S, o) => { S.gate({ w: 72 * z(S), ...o }); return S.obs[S.obs.length - 1]; };
-  STG.extra = {
-    bubble1(S) { [['2011-05-01', 0.6], ['2011-08-01', 0.42]].forEach(([d, m], i) => G_(S, { q: S.qd(d), c: (t) => m + Math.sin(t * 1.6 + i) * 0.08, g: 0.29, why: '被盗空的保险柜', draw: two('safe', null, (w) => w * 0.85, null, '被盗')(S), pass: (b) => slam(S, b, 0.25) })); },
-    rally13(S) { [['2013-03-10', 0.55], ['2013-06-01', 0.45]].forEach(([d, m], i) => G_(S, { q: S.qd(d), c: m, g: (t) => Math.floor(t * 1.6 + i) % 2 ? 0.22 : 0.32, why: '卡死的交易所', draw: two('win', null, (w) => w * 0.7, null, '加载中…', '#3ad1ff')(S) })); },
-    hodl(S) { const q = S.qd('2013-12-10'); G_(S, { q, c: () => 0.6 - 0.2 * near(S, q, 1.2), g: 0.29, why: '央行禁令', draw: two('paper', 'stone', (w) => w * 2.2, (w) => w * 0.5, '禁令', '#ff6b6b')(S), pass: (b) => slam(S, b, 0.3) }); },
-    bear18(S) { [['2018-02-15', 0.64], ['2018-05-01', 0.56], ['2018-07-20', 0.48], ['2018-10-10', 0.4]].forEach(([d, m]) => G_(S, { q: S.qd(d), c: m, g: 0.29, why: '论斤卖的矿机', draw: two('rig', null, (w) => w * 0.6)(S) })); },
-    c312(S) { const q = S.qd('2020-03-16'); let sh = null; G_(S, { q, c: 0.47, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.05), why: '熔断的闸门', draw: two('blast', null, (w) => w * 0.9, null, '熔断', '#f2c230')(S), pass: (b) => { sh = S.age; slam(S, b, 0.7); } }); },
-    defi(S) { const q = S.qd('2020-08-01'), ob = G_(S, { q, c: 0.58, g: 0.29, why: '跑路的资金池', draw: two('tank', 'rug', (w) => w * 1.1, (w) => w * 0.45, '资金池', '#9cc8ff')(S) }); ob.c = () => { const p = near(S, q, 0.55); ob.off = p * ob.w * 3; return 0.58 - 0.2 * p; }; },
-    luna(S) { const q = S.qd('2022-05-25'); G_(S, { q, c: 0.5, g: () => 0.34 - 0.08 * near(S, q, 1.3), why: '印不完的 LUNA', draw: two('coins', null, (w) => w * 0.22, null, 'LUNA', '#f5d04c')(S) }); },
-    meme(S) { [['2025-05-15', 3], ['2025-08-01', 3], ['2025-10-08', 2]].forEach(([d, n]) => { const slots = LEV.slice(0, n).map(([lo, hi, s2]) => [lo, hi, s2]); G_(S, { q: S.qd(d), gaps: () => slots, slots, why: '爆仓线', draw: lever(S), pass: (b) => { const v = LEV[b.via] ? LEV[b.via][3] : 0; if (v && typeof S.G.score === 'number') S.G.score += v; STG.say1(S.P.x, S.P.y - 30, '+' + v + ' · ' + (LEV[b.via] || [])[2], ['#9ff0b4', '#ffd27a', '#ff8a8a'][b.via] || '#fff'); } }); }); },
-    y2026(S) { ['2026-04-01', '2026-07-01', '2026-10-01'].forEach((d, i) => { const ob = G_(S, { q: S.qd(d), w: 160 * z(S), why: '量子打击', draw: beam(S) }); ob.bc = 0.5; ob.bh = 0.06; ob.gaps = (t) => { ob.bc = 0.5 + 0.3 * Math.sin(t * 1.5 + i * 2); return [[0, ob.bc - ob.bh], [ob.bc + ob.bh, 1]]; }; }); },
-  };
+// ---------- fusion: one obstacle per era, Flappy-Bird style (Niq 2026-12-15): a block above, a block below, one gap of the withdrawal door's size.
+// Once you are through it slams shut like the doors. Placeholder art for now: a flat block with its name on it; the real pictures come later
+{ const FONT = '"UnifontPx","PingFang SC",monospace';
+  // the pair hugs the lane: column by column, the top block runs from that column's lane top to the gap, the bottom block from the gap to its lane bottom
+  const PIPE = (S, name, col) => (c, x, t, gt, gb, b, ob) => { const w = ob.w, k = Math.max(1, z(S)), st = Math.max(2, Math.round(2 * k)), x0 = Math.round(x - w / 2); let top = 1e9, bot = -1e9;
+    for (let xx = x0; xx < x0 + w; xx += st) { const l = S.ln(ob.q + (xx + st / 2 - x) / S.V), ww = Math.min(st, x0 + w - xx); top = Math.min(top, l.y0); bot = Math.max(bot, l.y1);
+      c.fillStyle = col; if (gt > l.y0) c.fillRect(xx, l.y0, ww, gt - l.y0); if (l.y1 > gb) c.fillRect(xx, gb, ww, l.y1 - gb);
+      const edge = xx === x0 || xx + st >= x0 + w; c.fillStyle = edge ? '#0b0b10' : 'rgba(255,255,255,0.22)'; if (edge || xx < x0 + w * 0.22) { if (gt > l.y0) c.fillRect(xx, l.y0, ww, gt - l.y0); if (l.y1 > gb) c.fillRect(xx, gb, ww, l.y1 - gb); } }
+    const lip = 10 * k; c.fillStyle = '#0b0b10'; if (gt - lip > top) c.fillRect(x0 - 5 * k, gt - lip, w + 10 * k, lip); if (gb + lip < bot) c.fillRect(x0 - 5 * k, gb, w + 10 * k, lip);   // the pipe mouths
+    const s = window._t ? _t(name) : name, fs = Math.round(15 * k); c.font = `${fs}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = '#0b0b10'; c.fillStyle = '#ffffff';
+    const up = gt - top >= bot - gb, y0 = up ? top : gb + lip, y1 = up ? gt - lip : bot, cjk = /[一-鿿]/.test(s);
+    if (cjk) { const ch = [...s.replace(/\s+/g, '')], lh = fs * 1.1, n = Math.min(ch.length, Math.floor((y1 - y0 - 8) / lh)); if (n < 1) return; const ys = up ? y1 - 6 - n * lh : y0 + 6; for (let i = 0; i < n; i++) { const yy = ys + (i + 0.5) * lh; c.strokeText(ch[i], x, yy); c.fillText(ch[i], x, yy); } }
+    else { const yy = up ? y1 - 8 - c.measureText(s).width / 2 : y0 + 8 + c.measureText(s).width / 2; c.save(); c.translate(x, yy); c.rotate(-Math.PI / 2); c.strokeText(s, 0, 0); c.fillText(s, 0, 0); c.restore(); } };
+  // one gate: q from a date, c = middle of the gap (0.38 to 0.62 of the lane), g = 0.29 like the doors; after you pass it the gap shuts in 0.11 s with a clang
+  const GATE = (S, d, c, name, col) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: name, draw: PIPE(S, name, col),
+    pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); };
+  // same count per stage as before, so the map editor's moves and deletes still point at the right gate
+  const ERA = { bubble1: ['被盗空的保险柜', '#8a94a6', [['2011-05-01', 0.6], ['2011-08-01', 0.42]]],
+    rally13: ['卡死的交易所', '#3a7bd5', [['2013-03-10', 0.56], ['2013-06-01', 0.44]]],
+    hodl: ['央行禁令', '#c8282e', [['2013-12-10', 0.5]]],
+    bear18: ['论斤卖的矿机', '#5b6472', [['2018-02-15', 0.62], ['2018-05-01', 0.54], ['2018-07-20', 0.46], ['2018-10-10', 0.38]]],
+    c312: ['熔断的闸门', '#d9a91c', [['2020-03-16', 0.47]]],
+    defi: ['跑路的资金池', '#2e7fd6', [['2020-08-01', 0.58]]],
+    luna: ['印不完的 LUNA', '#c79a1e', [['2022-05-25', 0.5]]],
+    meme: ['爆仓线', '#e0444c', [['2025-05-15', 0.6], ['2025-08-01', 0.42], ['2025-10-08', 0.55]]],
+    y2026: ['量子打击', '#169bb8', [['2026-04-01', 0.4], ['2026-07-01', 0.6], ['2026-10-01', 0.5]]] };
+  STG.extra = {}; for (const id in ERA) { const [name, col, at] = ERA[id]; STG.extra[id] = (S) => at.forEach(([d, c]) => GATE(S, d, c, name, col)); }
 }
 STG.mk = { door: (S, q, c) => { let sh = null; S.gate({ q, w: 54 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '关上的提款门', draw: shutters(S), pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); },
   wick: (S, q, c) => wick(S, q, c), rock: (S, q, f, i) => S.put({ q, f, r: 24 * z(S), why: '障碍', draw: rubble(S, i, 24 * z(S)) }), heart: (S, q, f) => S.heart(q, f, 'red') };   // map editor: things it can add
