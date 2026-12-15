@@ -1713,7 +1713,7 @@ STG.tubeAt = (k) => { for (const o of STG.order) { const r = o.rise; if (r && k 
 function buildMap() {
   for (const o of STG.order) o.rise = null;
   const R = E.MRES, n = Math.ceil(E.END_K * R), m = new Float64Array(n + 1), cell = new Array(n), groups = new Map(), lgp = (k) => Math.log10(E.closeAt(k)); let i = STG.order.length - 1, rise = 0, rk = -1;
-  for (const o of STG.order) { o.fw = null; o.dg = null; const f = o.def.fall; o.win = (o.pace || []).map(p => ({ k0: E.kOf(p[0]), k1: E.kOf(p[1]), secs: p[2], cap: p[3] || 0 })); if (f) { const k0 = E.kOf(f[1]), k1 = E.kOf(f[2]); o.fall = { k0, k1, secs: (E.MOBILE ? 15 : 12.5) / RATE, top: E.closeAt(E.kOf(f[0])), drop: lgp(k0) - lgp(k1), fall: true }; o.win.push(o.fall); }
+  for (const o of STG.order) { o.fw = null; o.dg = null; const f = STG.fuse ? null : o.def.fall; o.win = (o.pace || []).map(p => ({ k0: E.kOf(p[0]), k1: E.kOf(p[1]), secs: p[2], cap: p[3] || 0 })); if (f) { const k0 = E.kOf(f[1]), k1 = E.kOf(f[2]); o.fall = { k0, k1, secs: (E.MOBILE ? 15 : 12.5) / RATE, top: E.closeAt(E.kOf(f[0])), drop: lgp(k0) - lgp(k1), fall: true }; o.win.push(o.fall); }
     o.rise = null; if (o.up && !STG.fuse) { const k0 = E.kOf(o.up[0]), k1 = E.kOf(o.up[1]); const C = climbLine(k0, k1); o.rise = { k0, k1, H: o.up[2] / 532, tube: o.up[4] / 2 / 539, secs: o.up[2] / o.up[3], C, drop: C[C.length - 1] - C[0], up: true, p0: E.closeAt(k0) }; o.win.push(o.rise); }   // a sky-high run: o.up = [from, to, chart heights it climbs on screen]
     o.rest = o.dur; o.restK = o.k0 - o.k1; for (const p of o.win) { o.rest -= p.secs; o.restK -= p.k0 - p.k1; } }
   for (let j = 0; j < n; j++) {
@@ -1729,15 +1729,20 @@ function buildMap() {
   for (const q of groups.values()) q.rest = q.hot && q.cold ? Math.max(q.base * 0.6, (q.all - q.hot) / q.cold) : q.base;
   // a crash: every day takes as much room as it lost, so the line drops at one steady, steep angle
   cell.forEach((c, j) => { m[j + 1] = m[j] + (c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : hot(c) ? Math.max(0.25, c.rise / c.q.cap) : Math.max(c.q.rest, c.rise > 0 ? c.rise / 22 : -c.rise / 48)) / R; });
-  if (STG.fuse) {   // fusion: every week of a big move (old MOVES) flies at the old 8.2 weeks a second; the rest of a stage keeps its seconds but is never faster than that
-    const mvK = (E.MOVES || []).map(v => [E.kOf(v.a), E.kOf(v.b)]), inMv = (k) => mvK.some(([a, b]) => k <= a && k >= b); STG.inMove = inMv;
-    const Q2 = new Map(); cell.forEach((c, j) => { c.mv = !c.q.f && inMv((j + 0.5) / R); const q = Q2.get(c.q) || { n: 0, mv: 0 }; q.n++; if (c.mv) q.mv++; Q2.set(c.q, q); });
+  if (STG.fuse) {   // fusion: every week of a big move (old MOVES) flies at the old 8.2 weeks a second; the rest of a stage keeps its seconds but is never faster than that. Then the dev speed multipliers
+    const mvs = E.MOVES || [], SPD = STG.spd || { all: 1, st: {}, mv: {} }, inMv = (k) => mvs.some(v => k <= v.kA && k >= v.kB); STG.inMove = inMv;
+    const stOf = (k) => { for (const o of STG.order) if (k <= o.k0 && k > o.k1) return o.id; return STG.order[STG.order.length - 1].id; };
+    const Q2 = new Map(); cell.forEach((c, j) => { const k = (j + 0.5) / R, mi = c.q.f ? -1 : mvs.findIndex(v => k <= v.kA && k >= v.kB); c.mv = mi >= 0; c.mvN = c.mv ? mvs[mi].name : null; c.st = stOf(k); const q = Q2.get(c.q) || { n: 0, mv: 0 }; q.n++; if (c.mv) q.mv++; Q2.set(c.q, q); });
     for (const [g, q] of Q2) g.wq = q.n > q.mv ? Math.max(1, (g.base * q.n - q.mv) / (q.n - q.mv)) : 1;
-    cell.forEach((c, j) => { m[j + 1] = m[j] + (c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : c.mv ? 1 : c.q.wq) / R; });
+    const plain = new Set(['hodl', 'c312', 'last']), Wd = new Float64Array(n);   // their drop play is gone in the fusion, so nothing needs the extra seconds
+    cell.forEach((c, j) => { const w = c.q.f ? c.q.base * (0.06 + 0.94 * c.w / c.q.f.drop * (c.q.f.k0 - c.q.f.k1) * R) : c.mv || plain.has(c.st) ? 1 : c.q.wq, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : +SPD.st[c.st] || 1); Wd[j] = Math.log(w / Math.max(0.1, x)); });
+    for (let pass = 0; pass < 2; pass++) { const r = 2 * R, P = new Float64Array(n + 1); for (let j = 0; j < n; j++) P[j + 1] = P[j] + Wd[j]; for (let j = 0; j < n; j++) { const a = Math.max(0, j - r), b = Math.min(n, j + r + 1); Wd[j] = (P[b] - P[a]) / (b - a); } }   // speed changes ramp over ~2 weeks each side: no sudden stretch
+    for (let j = 0; j < n; j++) m[j + 1] = m[j] + Math.exp(Wd[j]) / R;
   }
   E.setMap(m); for (const o of STG.order) { o.len = (E.cOf(o.k0) - E.cOf(o.k1)) / RATE; const d = o.def.dodge; o.dg = d && d.map(q => typeof q === 'string' ? (E.cOf(o.k0) - E.cOf(E.kOf(q))) / RATE : q);
     if (o.fall) { const f = o.fw = o.fall, c = E.cOf(o.k0); f.c0 = E.cOf(f.k0); f.c1 = E.cOf(f.k1); o.dg = [(c - f.c0) / RATE - 0.3, (c - f.c1) / RATE + (E.MOBILE ? 0.95 : 0.4)]; } if (o.rise) { o.rise.c0 = E.cOf(o.rise.k0); o.rise.c1 = E.cOf(o.rise.k1); } }
 }
+STG.rebuild = () => buildMap();
 // ---------- a crash on the map itself ----------
 STG.chute = (k) => { for (const o of STG.order) { const f = o.fw; if (f && k < f.k0 + 4 && k > f.k1 - 4) { const c = E.cOf(k); return c < f.c0 + 16 && c > f.c1 - 20 ? f : null; } } return null; };
 STG.tube = (k) => { for (const o of STG.order || []) { const r = o.rise; if (!r || r.c0 == null || k > r.k0 + 14 || k < r.k1 - 8) continue; const c = E.cOf(k), w = c > r.c0 ? ss(1 - (c - r.c0) / 10) : c < r.c1 ? ss(1 - (r.c1 - c) / 5) : 1; if (w > 0) { STG.tubeH = r.tube; return w; } } return 0; };
@@ -1801,7 +1806,7 @@ STG.tick = (dt) => {
   if (STG.dlg) { STG.dlg.t += dt / (STG.slowK || 1); if (STG.dlg.t >= STG.dlg.life) STG.dlg = null; } if (!STG.dlg && STG.queue.length) STG.dlg = STG.queue.shift();
   IN.tap = G.flapReq || tapQ; tapQ = false; G.score = Math.max(G.score, Math.floor(E.END_K - G.s));
   if (S.howQ != null && S.q >= S.howQ) { S.howQ = null; const n = o.npc, need = o.def.stop, l = { who: n.who, npc: o.def.npc, id: n.id, text: n.how, t: 0, life: hold(n.how) }; STG.dlg = l; STG.queue = STG.queue.filter(x => x.cap);
-    if (need && !STG.taught[need]) { l.life += 1.2; STG.stop = { need, t: 0, n: 0, all: 0, last: -9 }; E.sfx('gate'); } }
+    if (need && !STG.taught[need] && !(STG.fuse && need === 'steer')) { l.life += 1.2; STG.stop = { need, t: 0, n: 0, all: 0, last: -9 }; E.sfx('gate'); } }
   const dodge = !!o.dg && S.q >= o.dg[0] && S.q < o.dg[1], auto = !dodge && !!(o.def.auto && o.def.auto(S)); S.dodging = dodge;
   if (STG.held && !dodge && o.fw) { for (const m of S.mv) if (m.why && m.x > 0 && m.x < E.VW) E.burst(m.x, m.y, '#ff8a7a', 6, 140); S.mv = []; }   // the drop is over: the wreckage goes, nothing red stays that no longer hurts
   if (STG.held && !dodge && !auto) { G.vy = -E.CONFIG.flap * 0.7 * E.PHYS; STG.grace = 1.1; E.sfx('puff'); } STG.held = dodge || auto; STG.grace = Math.max(0, (STG.grace || 0) - dt);   // handing the taps back: one puff and a second of grace, so nobody drops out of the air
@@ -2061,7 +2066,7 @@ STG.script([
   { id: 'top17', from: '2017-09-20', to: '2017-12-20', dur: 6, surge: 44, up: ['2017-11-12', '2017-12-17', 297, 445, 542], ribbons: [{ d: '2017-12-18', label: '$20,000', miss: true }], note: ['2017 年底', '华尔街上线比特币期货，全球散户疯抢，币价飙近 2 万美元！'] },
   { id: 'bear18', from: '2017-12-20', to: '2018-12-17', dur: 10, npc: { id: 'miner', who: '抱着矿机的矿工', hist: '2018 年 ICO 泡沫破了，币价跌掉八成，矿机不够电费，论斤卖！', how: '坡很长，拿稳了。' } },
   { id: 'y2019', from: '2018-12-17', to: '2020-02-03', dur: 7.5, up: ['2019-04-01', '2019-06-26', 392, 258, 400], note: ['2019 年', '脸书宣布要发币，市场又热了，币价从三千多美元反弹到一万以上！'] },
-  { id: 'c312', from: '2020-02-03', to: '2020-05-25', dur: 11.5, pace: [['2020-02-03', '2020-03-12', 5.4]], npc: { id: 'trader', who: '抱着电脑的交易员', hist: '2020 年 3 月 12 日，疫情恐慌大抛售，币价两天腰斩，全网爆仓！', how: '砸下来了！左右躲，别跟着一起爆！' } },
+  { id: 'c312', from: '2020-02-03', to: '2020-05-25', dur: 11.5, pace: [['2020-02-03', '2020-03-12', 5.4]], npc: { id: 'trader', who: '抱着电脑的交易员', hist: '2020 年 3 月 12 日，疫情恐慌大抛售，币价两天腰斩，全网爆仓！', how: '砸下来了！松手往下冲，别被爆仓！' } },
   { id: 'defi', from: '2020-05-25', to: '2020-10-05', dur: 11, npc: { id: 'farmer', who: '戴草帽的农夫', hist: '2020 年 DeFi 之夏：存币“种地”赚高息，热钱涌进来了！', how: '山药、寿司都是币，熟了就收，别等它烂。' } },
   { id: 'doge', from: '2020-10-05', to: '2021-06-10', dur: 14, surge: 44, ribbons: [{ d: '2020-12-16', label: '$20,000' }], npc: { id: 'shiba', who: '一只柴犬', late: '2021 年特斯拉买币，马斯克狂带货，连我这个玩笑币都上天了！', how: '上来！连点四下，带你冲月球！' } },
   { id: 'nft', from: '2021-06-10', to: '2022-04-28', dur: 12, npc: { id: 'gallery', who: '画廊老板', hist: '2021 年牛市冲近 7 万美元，一张猴子图能卖上百万！', how: '接住头像，换张脸，手感也跟着变。' } },
@@ -2121,7 +2126,7 @@ _t.add({
   '熊市里掉下来的碎块': 'bear market debris',
   '插针': 'a wick',
   '2020 年 3 月 12 日，疫情恐慌大抛售，币价两天腰斩，全网爆仓！': 'March 12, 2020: COVID panic, a mass sell-off. BTC halved in two days.',
-  '砸下来了！左右躲，别跟着一起爆！': 'Here it comes! Steer left and right. Don’t get liquidated!',
+  '砸下来了！松手往下冲，别被爆仓！': 'Here it comes! Let go and dive. Don’t get liquidated!',
   '2020 年 DeFi 之夏：存币“种地”赚高息，热钱涌进来了！': 'DeFi Summer, 2020: deposit coins to “farm” high yields. Money flooded in.',
   '山药、寿司都是币，熟了就收，别等它烂。': 'Yam and sushi were coins too. Harvest before they rot.',
   '跑路的资金池': 'a rug-pulled pool',
@@ -2349,7 +2354,11 @@ if (Q.has('px')) CONFIG.pxWorld = +Q.get('px');   // 对比用：?px=0 关掉像
 const STG = window.STG, STG_ON = !!STG && STG.order.length > 0 && !Q.has('classic');
 // fusion (Niq, 2026-12-15): the old course, speed and feel under the new stages. ?newmap = Luke's map as it was
 const FUSE = STG_ON && !Q.has('newmap'); if (STG) STG.fuse = FUSE;
-const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.6, at: null };   // the 2026-12-14 redesign (stages.js); ?classic = the old course
+const DEV = window.DEV = { on: Q.has('dev'), slow: Q.has('slow') ? +Q.get('slow') : 0.6, at: null };
+DEV.spd = (() => { const d = { all: 1, st: {}, mv: {} }; try { const v = JSON.parse(localStorage.getItem('fusionSpeed') || 'null'); if (v && typeof v === 'object') return { all: +v.all || 1, st: v.st || {}, mv: v.mv || {} }; } catch (e) {} return d; })();
+try { const v = localStorage.getItem('fusionSlow'); if (v && !Q.has('slow')) DEV.slow = +v; } catch (e) {}
+if (STG) STG.spd = DEV.spd;
+DEV.room0 = CONFIG.room; try { const r = localStorage.getItem('fusionRoom'); if (r && !Q.has('room') && FUSE) CONFIG.room = +r; } catch (e) {}   // the 2026-12-14 redesign (stages.js); ?classic = the old course
 const BOT = Q.has('bot') ? (Q.get('bot') || 'perfect') : null;
 
 // ================= data =================
@@ -2919,7 +2928,7 @@ function resetRun(fromK = END_K, keepScore = false) {
   SIGNS.forEach((x, i) => { if (x.k > fromK) { G.fired.add('s' + i); G.fired.add('sg' + i); } });
   STORMS.forEach((x, i) => { if (x.k1 + 2 > fromK) G.fired.add('st' + i); });
   TRADER.forEach((x, i) => { if (x.k + 1 > fromK) G.fired.add('tr' + i); });
-  MOVES.forEach((x, i) => { if (x.kA > fromK + 0.5) G.fired.add('mvA' + i); if (x.kB > fromK) G.fired.add('mvB' + i); }); G.mv = null; G.mvOut = null;
+  MOVES.forEach((x, i) => { if (x.kA > fromK + 0.5) G.fired.add('mvA' + i); if (x.kB > fromK) G.fired.add('mvB' + i); }); G.mv = null; G.mvOut = null; G.riseOut = null;
   G.chapter = chapterIndex(fromK); G.chapterT = 0;
   toast(CHAPTERS[G.chapter].name, CHAPTERS[G.chapter].sub, 'chapter');
 }
@@ -5162,6 +5171,7 @@ function updateMoves(dt) {
   const i = MOVES.findIndex(m => G.s <= m.kA && G.s >= m.kB), m = MOVES[i];
   if (G.mv && G.mv.m !== m) {   // left a move: stamp the result
     const o = G.mv.m; G.mvOut = { m: o, p: G.mv.p, t: 0, fast: !G.fired.has('mvB' + MOVES.indexOf(o)) }; (G.movesDone = G.movesDone || []).push(o);
+    if (FUSE && o.up) G.riseOut = { m: o, p: Math.max(G.mv.peak || 0, o.ext / o.ref - 1), t: 0 };
     if (!G.fired.has('mvB' + MOVES.indexOf(o))) { G.fired.add('mvB' + MOVES.indexOf(o)); const p = o.ext / o.ref - 1; toast((o.up ? '📈 ' : '📉 ') + _t(o.name) + ' · ' + _t(o.up ? '涨了 ' : '跌了 ') + fmtMove(o, p).replace(/^[+−]/, ''), fmtPx(o.ref) + ' → ' + fmtPx(o.ext), 'event'); if (G.toasts[0]) { G.toasts[0].untilK = o.kB - 4; G.toasts[0].mv = true; } if (G.bubble) G.bubble.t = Math.max(G.bubble.t, G.bubble.life - 0.15); }
     G.mv = null;
   }
@@ -5181,9 +5191,11 @@ function updateMoves(dt) {
     G.mv.pulse = Math.max(0, (G.mv.pulse || 0) - dt * 4); G.mv.flash = Math.max(0, (G.mv.flash || 0) - dt * 1.6);
   }
   if (G.mvOut) { G.mvOut.t += dt; if (G.mvOut.t > (G.mvOut.fast ? 0.15 : 0.6)) G.mvOut = null; }
+  if (G.riseOut && (G.riseOut.t += dt) > 2.6) G.riseOut = null;
 }
 // screen-space feel: speed streaks rushing past, a tinted edge, and the live percentage
 function drawMoves() {
+  if (FUSE) return drawRise();
   const cur = G.mv || G.mvOut; if (!cur || G.phase !== 'play' || !CONFIG.uiMoves) return;
   const m = cur.m, outT = G.mvOut && G.mvOut.fast ? 0.15 : 0.6, env = G.mv ? Math.min(1, G.mv.t / 0.4) : Math.max(0, 1 - G.mvOut.t / outT);
   const a = lane(G.s).mid, b = lane(Math.max(0, G.s - 1)).mid, wps = CONFIG.weeksPerSec * G.speedMul * (G.slow || 1);
@@ -5230,6 +5242,22 @@ function drawMoves() {
   ctx.restore();
 }
 
+// fusion: only rises get a number. While climbing: how far it is up from where it started; once through: the whole move, from → to
+function drawRise() {
+  if (G.phase !== 'play') return;
+  const live = G.mv && G.mv.m.up ? G.mv : null, out = !live && G.riseOut ? G.riseOut : null; if (!live && !out) return;
+  const m = (live || out).m, p = live ? Math.max(0, live.p) : out.p, a = live ? Math.min(1, live.t / 0.3) : Math.min(1, (2.6 - out.t) / 0.4);
+  const txt = fmtMove(m, p), sc = 1 + (live ? live.pulse || 0 : Math.max(0, 1 - out.t / 0.3)) * 0.1;
+  const bg = LIGHT ? 'rgba(255,250,240,0.97)' : '#1c1530', ink = LIGHT ? P.up : '#4be39a', edge = 'rgba(25,190,110,0.85)';
+  const pw = MOBILE ? 176 : 236, ph = MOBILE ? 86 : 116, px = VW - SAFE.r - pw - (MOBILE ? 10 : 22), py = MOBILE ? 100 : 132, cx = px + pw / 2;
+  ctx.save(); ctx.globalAlpha = Math.max(0, a);
+  roundRect(px, py, pw, ph, 16, bg, edge);
+  ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.font = `800 ${MOBILE ? 13 : 16}px ${PIX}`;
+  ctx.fillText(out ? _t(m.name) + ' ' + _t('涨了') : '▲ ' + _t(m.name), cx, py + (MOBILE ? 20 : 26), pw - 16);
+  ctx.save(); ctx.translate(cx, py + (MOBILE ? 56 : 74)); ctx.scale(sc, sc); ctx.font = `800 ${MOBILE ? 34 : 48}px ${PIX}`; ctx.fillText(txt, 0, 0, pw - 20); ctx.restore();
+  ctx.font = `600 ${MOBILE ? 12 : 15}px ${PIX}`; ctx.fillStyle = P.mute; ctx.fillText(out ? fmtPx(m.ref) + ' → ' + fmtPx(m.ext) : _t('{p} 起', { p: fmtPx(m.ref) }), cx, py + ph - (MOBILE ? 9 : 12), pw - 16);
+  ctx.restore();
+}
 function woodPanel(x, y, w, h, r = 8) {
   if (LIGHT) {   // cream card, navy ink outline, hard offset shadow
     roundRect(x + 2, y + 3, w, h, r, 'rgba(34,48,74,0.9)', null);
@@ -5740,36 +5768,78 @@ else if (Q.get('gifts')) enterGiftMode(Q.get('from'), Q.get('gifts').split(',').
 // ================= ?tune：调试面板 =================
 // 打开方式：网址后面加 ?tune。拖滑杆实时生效，参数存在本机浏览器里；「复制链接」把当前参数带进网址，发给别人能看到同样的效果。
 
-// ---------- 开发面板（?dev）：选一个节点直接从那里飞 ----------
-if (DEV.on && STG_ON) {
-  const fmt = (k) => dateAt(k).slice(0, 7);
-  const nodes = [];
-  MOVES.forEach(m => nodes.push({ g: m.up ? '暴涨' : '暴跌', t: (m.up ? '📈 ' : '📉 ') + m.name + ' · ' + m.a.slice(0, 7), k: kOf(m.a) + 4 }));   // 4 weeks before it starts
-  STG.order.forEach(o => nodes.push({ g: '关卡开头', t: o.id + ' · ' + fmt(o.k0) + (o.npc ? ' · ' + o.npc.who : ''), k: o.k0 - 0.01 }));
-  const box = document.createElement('div');
-  box.id = 'devPanel';
-  box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;background:rgba(20,24,40,.92);color:#fff;font:13px/1.4 system-ui,sans-serif;padding:10px 12px;border-radius:10px;max-width:min(360px,calc(100vw - 16px));box-shadow:0 4px 18px rgba(0,0,0,.35)';
-  const groups = ['暴涨', '暴跌', '关卡开头'].map(g => `<optgroup label="${g}">` + nodes.map((n, i) => n.g === g ? `<option value="${i}">${n.t}</option>` : '').join('') + '</optgroup>').join('');
-  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><b>开发面板</b><button id="devMin" style="background:none;border:0;color:#9ab;cursor:pointer">收起</button></div>
-    <div id="devBody"><select id="devNode" style="width:100%;margin-bottom:6px;font-size:13px">${groups}</select>
-    <div style="display:flex;gap:6px;margin-bottom:8px"><button id="devGo" style="flex:1;padding:6px;border-radius:6px;border:0;background:#f7931a;color:#000;font-weight:700;cursor:pointer">从这里飞</button><button id="devPrev" title="上一个" style="padding:6px 10px;border-radius:6px;border:0;cursor:pointer">◀</button><button id="devNext" title="下一个" style="padding:6px 10px;border-radius:6px;border:0;cursor:pointer">▶</button></div>
-    <label style="display:block">NPC 说话时的速度 <b id="devSlowV"></b><input id="devSlow" type="range" min="0.2" max="1" step="0.05" style="width:100%"></label>
-    <label style="display:block;margin-top:4px"><input id="devGod" type="checkbox"> 无敌（撞了不掉心）</label>
-    <div id="devNow" style="margin-top:6px;color:#9ab;font-size:12px"></div>
-    <div style="margin-top:4px;font-size:12px"><a id="devNew" style="color:#8cf" target="_blank">对照：Luke 新版地图</a></div></div>`;
+// ---------- 开发面板（?dev）：底部进度条，拖到哪里就从哪里飞；选中一段可以改速度 ----------
+if (DEV.on && STG_ON) setTimeout(() => {
+  const SP = DEV.spd, save = () => { try { localStorage.setItem('fusionSpeed', JSON.stringify(SP)); localStorage.setItem('fusionSlow', String(DEV.slow)); } catch (e) {} };
+  const box = document.createElement('div'); box.id = 'devPanel';
+  box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:rgba(14,18,32,.95);color:#e8ecf6;font:12px/1.35 -apple-system,system-ui,sans-serif;padding:6px 10px 8px;box-shadow:0 -4px 18px rgba(0,0,0,.35)';
+  const rng = (id, lo, hi, st) => `<input id="${id}" type="range" min="${lo}" max="${hi}" step="${st}" style="width:110px;vertical-align:middle">`;
+  box.innerHTML = `<div id="dvRow" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px">
+    <b style="color:#f7931a">开发</b><span id="dvSel" style="min-width:240px;color:#fff"></span>
+    <label>本关速度 ${rng('dvSt', 0.5, 3, 0.05)} <b id="dvStV"></b></label>
+    <label id="dvMvL">这段涨跌速度 ${rng('dvMv', 0.5, 3, 0.05)} <b id="dvMvV"></b></label>
+    <label>全局 ${rng('dvAll', 0.5, 2.5, 0.05)} <b id="dvAllV"></b></label>
+    <label>NPC 说话时 ${rng('dvSlow', 0.2, 1, 0.05)} <b id="dvSlowV"></b></label>
+    <label title="旧版 0.96，Luke 新版 0.92（2018 年中以前再宽 12%）">航道宽度 ${rng('dvRoom', 0.6, 1.5, 0.01)} <b id="dvRoomV"></b></label>
+    <label><input id="dvGod" type="checkbox"> 无敌</label>
+    <button id="dvGo">从选中处飞</button><button id="dvExp">导出速度</button><button id="dvRst">全部重置</button><button id="dvHide">收起</button>
+    <span id="dvNow" style="color:#9aa6c4"></span></div>
+    <canvas id="dvBar" style="position:static;inset:auto;display:block;width:100%;height:52px;margin-top:6px;cursor:pointer;touch-action:none;border-radius:6px"></canvas>`;
   document.body.appendChild(box);
-  const $ = (id) => document.getElementById(id), sel = $('devNode'), sl = $('devSlow');
-  const go = () => { DEV.at = nodes[+sel.value].k; start(); };
-  $('devGo').onclick = go;
-  $('devPrev').onclick = () => { sel.selectedIndex = Math.max(0, sel.selectedIndex - 1); go(); };
-  $('devNext').onclick = () => { sel.selectedIndex = Math.min(sel.options.length - 1, sel.selectedIndex + 1); go(); };
-  sl.value = DEV.slow; const sv = () => { DEV.slow = +sl.value; $('devSlowV').textContent = DEV.slow >= 1 ? '不放慢' : '× ' + DEV.slow; }; sl.oninput = sv; sv();
-  $('devGod').checked = !!CONFIG.infiniteHearts; $('devGod').onchange = (e) => { CONFIG.infiniteHearts = e.target.checked; };
-  $('devMin').onclick = () => { const b = $('devBody'), h = b.style.display === 'none'; b.style.display = h ? '' : 'none'; $('devMin').textContent = h ? '收起' : '展开'; };
-  const u = new URL(location.href); u.searchParams.set('newmap', ''); u.searchParams.delete('dev'); $('devNew').href = u.toString().replace('newmap=', 'newmap');
-  box.addEventListener('pointerdown', (e) => e.stopPropagation()); box.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true }); box.addEventListener('mousedown', (e) => e.stopPropagation());
-  setInterval(() => { if (G.phase !== 'play') { $('devNow').textContent = ''; return; } const mv = STG.inMove && STG.inMove(G.s); $('devNow').textContent = `${dateAt(G.s)} · ${STG.cur ? STG.cur.id : ''} · ${mv ? '涨跌段（旧版速度）' : '平常段'}${STG.slowK < 0.99 ? ' · NPC 慢放中' : ''} · 已飞 ${Math.round(G.runTime || 0)} 秒`; }, 250);
-}
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'keydown']) box.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  const $ = (id) => document.getElementById(id), cv2 = $('dvBar'), c2 = cv2.getContext('2d');
+  const K0 = () => STG.order[0].k0, C0 = () => cOf(K0()), sec = (a, b) => (cOf(a) - cOf(b)) / CONFIG.weeksPerSec;
+  const xK = (k, W) => (1 - cOf(Math.max(0, k)) / C0()) * W, kX = (x, W) => clamp(kC(clamp(1 - x / W, 0, 1) * C0()), 0.01, K0());
+  const stAt = (k) => STG.order.find(o => k <= o.k0 && k > o.k1) || STG.order[STG.order.length - 1];
+  const mvAt = (k) => MOVES.find(m => k <= m.kA && k >= m.kB);
+  const mem = (() => { try { return JSON.parse(localStorage.getItem('fusionDev') || '{}') || {}; } catch (e) { return {}; } })(), remember = () => { try { localStorage.setItem('fusionDev', JSON.stringify(mem)); } catch (e) {} };
+  if (mem.god) CONFIG.infiniteHearts = true;
+  let selK = mem.selK > 0 && mem.selK <= K0() ? mem.selK : K0() - 0.01, drag = null;
+  const fmt = (k) => dateAt(k).slice(0, 7), who = (o) => o.npc ? o.npc.who : o.note ? o.note[0] : '';
+  const total = () => sec(K0(), 0);
+  function label() {
+    const o = stAt(selK), m = mvAt(selK);
+    $('dvSel').innerHTML = `<b>${fmt(selK)}</b> · 关卡 <b>${o.id}</b> ${who(o)} · ${sec(o.k0, o.k1).toFixed(1)} 秒` + (m ? ` · ${m.up ? '📈' : '📉'} <b>${m.name}</b> ${sec(m.kA, m.kB).toFixed(1)} 秒` : '') + ` · 全程 ${Math.round(total())} 秒`;
+    $('dvSt').value = SP.st[o.id] || 1; $('dvStV').textContent = '×' + (+$('dvSt').value).toFixed(2);
+    $('dvMvL').style.opacity = m ? 1 : 0.35; $('dvMv').disabled = !m; $('dvMv').value = m ? SP.mv[m.name] || 1 : 1; $('dvMvV').textContent = m ? '×' + (+$('dvMv').value).toFixed(2) : '不在涨跌段';
+    $('dvAll').value = SP.all || 1; $('dvAllV').textContent = '×' + (+SP.all || 1).toFixed(2);
+    $('dvRoom').value = CONFIG.room; $('dvRoomV').textContent = (+CONFIG.room).toFixed(2) + (Math.abs(CONFIG.room - DEV.room0) < 0.005 ? '（旧版）' : '');
+    $('dvSlow').value = DEV.slow; $('dvSlowV').textContent = DEV.slow >= 1 ? '不放慢' : '×' + DEV.slow.toFixed(2);
+  }
+  function draw() {
+    const dpr = devicePixelRatio || 1, W = cv2.clientWidth, H = cv2.clientHeight; if (cv2.width !== Math.round(W * dpr)) { cv2.width = Math.round(W * dpr); cv2.height = Math.round(H * dpr); }
+    c2.setTransform(dpr, 0, 0, dpr, 0, 0); c2.clearRect(0, 0, W, H); c2.font = '11px -apple-system,system-ui,sans-serif'; c2.textBaseline = 'middle';
+    const so = stAt(selK);
+    STG.order.forEach((o, i) => { const x0 = xK(o.k0, W), x1 = xK(o.k1, W); c2.fillStyle = i % 2 ? '#2b3352' : '#353e62'; c2.fillRect(x0, 0, x1 - x0, H);
+      if (SP.st[o.id] && SP.st[o.id] !== 1) { c2.fillStyle = 'rgba(247,147,26,.25)'; c2.fillRect(x0, H - 6, x1 - x0, 6); }
+      if (x1 - x0 > 34) { c2.fillStyle = '#aab4d4'; c2.textAlign = 'left'; c2.save(); c2.beginPath(); c2.rect(x0, 0, x1 - x0, H); c2.clip(); c2.fillText(o.id, x0 + 4, H - 12); c2.restore(); } });
+    MOVES.forEach(m => { const x0 = xK(m.kA, W), x1 = xK(m.kB, W); c2.fillStyle = m.up ? 'rgba(60,210,130,.85)' : 'rgba(240,80,90,.85)'; c2.fillRect(x0, 4, Math.max(2, x1 - x0), 18);
+      if (SP.mv[m.name] && SP.mv[m.name] !== 1) { c2.strokeStyle = '#f7931a'; c2.lineWidth = 2; c2.strokeRect(x0, 4, Math.max(2, x1 - x0), 18); } });
+    { const x0 = xK(so.k0, W), x1 = xK(so.k1, W); c2.strokeStyle = '#fff'; c2.lineWidth = 1.5; c2.strokeRect(x0 + 0.75, 0.75, x1 - x0 - 1.5, H - 1.5); }
+    let yr = -1; for (let k = K0(); k > 0; k -= 1) { const y = new Date(dayMs(k)).getUTCFullYear(); if (y !== yr) { yr = y; const x = xK(k, W); c2.fillStyle = 'rgba(255,255,255,.35)'; c2.fillRect(x, 24, 1, 6); if (y % 2 === 0) { c2.fillStyle = '#cfd6ea'; c2.textAlign = 'center'; c2.fillText(String(y), x, 35); } } }
+    const sx = xK(selK, W); c2.fillStyle = '#fff'; c2.fillRect(sx - 1, 0, 2, H);
+    if (G.phase === 'play' || G.phase === 'over') { const x = xK(G.s, W); c2.fillStyle = '#f7931a'; c2.fillRect(x - 1.5, 0, 3, H); c2.beginPath(); c2.moveTo(x - 6, 0); c2.lineTo(x + 6, 0); c2.lineTo(x, 8); c2.fill(); }
+  }
+  const snap = (k, W) => { const x = xK(k, W); for (const m of MOVES) if (Math.abs(xK(m.kA, W) - x) < 7) return m.kA + 3; for (const o of STG.order) if (Math.abs(xK(o.k0, W) - x) < 5) return o.k0 - 0.01; return k; };
+  const at = (e) => snap(kX(e.clientX - cv2.getBoundingClientRect().left, cv2.clientWidth), cv2.clientWidth);
+  cv2.addEventListener('pointerdown', (e) => { drag = true; cv2.setPointerCapture(e.pointerId); selK = at(e); label(); draw(); });
+  cv2.addEventListener('pointermove', (e) => { if (!drag) return; selK = at(e); label(); draw(); });
+  cv2.addEventListener('pointerup', (e) => { if (!drag) return; drag = false; selK = at(e); label(); go(); });
+  const go = () => { mem.selK = selK; remember(); DEV.at = selK; start(); };
+  const rebuild = () => { STG.rebuild(); label(); draw(); };
+  $('dvGo').onclick = go;
+  $('dvSt').oninput = (e) => { SP.st[stAt(selK).id] = +e.target.value; save(); rebuild(); }; $('dvSt').onchange = go;
+  $('dvMv').oninput = (e) => { const m = mvAt(selK); if (m) { SP.mv[m.name] = +e.target.value; save(); rebuild(); } }; $('dvMv').onchange = go;
+  $('dvAll').oninput = (e) => { SP.all = +e.target.value; save(); rebuild(); }; $('dvAll').onchange = go;
+  $('dvRoom').oninput = (e) => { CONFIG.room = +e.target.value; try { localStorage.setItem('fusionRoom', String(CONFIG.room)); } catch (er) {} buildBands(); rebuild(); }; $('dvRoom').onchange = go;
+  $('dvSlow').oninput = (e) => { DEV.slow = +e.target.value; save(); label(); };
+  $('dvGod').checked = !!CONFIG.infiniteHearts; $('dvGod').onchange = (e) => { CONFIG.infiniteHearts = mem.god = e.target.checked; remember(); };
+  $('dvRst').onclick = () => { if (!confirm('把所有速度改回 ×1、航道宽度改回旧版？')) return; SP.all = 1; SP.st = {}; SP.mv = {}; CONFIG.room = DEV.room0; try { localStorage.removeItem('fusionRoom'); } catch (e) {} save(); buildBands(); rebuild(); };
+  $('dvExp').onclick = () => { const out = JSON.stringify({ room: CONFIG.room, all: SP.all, st: Object.fromEntries(Object.entries(SP.st).filter(([, v]) => v !== 1)), mv: Object.fromEntries(Object.entries(SP.mv).filter(([, v]) => v !== 1)), npc: DEV.slow }); try { navigator.clipboard.writeText(out); } catch (e) {} prompt('已复制，发给 Claude 就能写成默认值：', out); };
+  $('dvHide').onclick = () => { const r = $('dvRow'), h = cv2.style.display === 'none'; cv2.style.display = h ? 'block' : 'none'; [...r.children].forEach((el, i) => { if (i > 1 && el.id !== 'dvHide') el.style.display = h ? '' : 'none'; }); $('dvHide').textContent = h ? '收起' : '展开'; mem.hid = !h; remember(); };
+  setInterval(() => { draw(); $('dvNow').textContent = G.phase === 'play' ? `正在 ${dateAt(G.s)} · ${STG.cur ? STG.cur.id : ''}${STG.inMove && STG.inMove(G.s) ? ' · 涨跌段' : ''}${STG.slowK < 0.99 ? ' · NPC 慢放' : ''} · 已飞 ${Math.round(G.runTime || 0)} 秒` : ''; }, 200);
+  addEventListener('resize', draw); label(); draw(); if (mem.hid) $('dvHide').onclick();
+}, 0);
 if (Q.has('tune')) {
   const SLIDERS = [
     ['超级跳', null],
