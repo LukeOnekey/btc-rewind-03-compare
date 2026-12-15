@@ -2334,6 +2334,7 @@ const CONFIG = {
   zoom: 0.5,                  // decades of price on the chart height from 2016 on (smaller = taller K-lines)
   laneFollow: 1,
   moveRoom: 1.7,              // extra corridor half-width per (decade/week) of price speed
+  rushFallG: 1.5, rushFallV: 1.5, rushDive: 1100, rushRiseG: 1.6, rushTaps: 5, rushClimb: 760,   // 融合版大行情（RUSH 段）：跌段重力 ×1.5、最大下落速度 ×1.5、航道最快下移 1100；涨段重力按爬升速度加到最多 ×1.6，让跟上 K 线要点约 5 下/秒；航道在这些段贴着真实日收盘走
   climbSafe: 630, diveSafe: 760,   // px/s (at 1x physics) the corridor edges may move: a held-tap climb is ~290, a dive ~660            // 0 = classic lagging Bollinger mid, 1 = corridor centred on the (lightly smoothed) price itself, so crashes and rallies are flown, not watched
   room: 0.96,                 // v14 难度再调高：拟人 bot 胜率 40%→30%（电脑）。难度旋钮：航道和风暴安全通道的宽度倍数（越小越难）
   roomPhone: 0.97,            // 手机同一手感下更难（0.96 只有 23%），单独放宽一点：36%→30%，和电脑持平
@@ -2436,6 +2437,27 @@ const STEEP = ['2011-06-19', '2013-12-05', '2014-02-24', '2017-09-04', '2018-11-
 const steepF = (k) => { const ms = dayMs(k); let f = 1; for (const d of STEEP) { const u = Math.abs(ms - d) / WEEK, t = Math.min(1, Math.max(0, (6 - u) / 4)); f = Math.min(f, 1 - CONFIG.steep * t * t * (3 - 2 * t)); } return f; };
 const W = [];
 for (let k = 0; k < N; k++) { const r = RAW[N - 1 - k]; W.push({ date: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }); }
+// fusion (Niq 2026-12-15: 暴涨不刺激、暴跌没感觉): in these windows the corridor follows the real daily closes as steeply as it can be flown,
+// and the physics change with them (rushStep). [from, to, up]: the old MOVES (rises from their real bottom; the 2011–2013 rises already push the fingers to the limit and stay as they were) plus 2025: 10.6万→7.6万→12.5万→6万, and the last month
+const RUSH = !FUSE ? [] : [['2011-06-08', '2011-11-20', 0], ['2013-04-09', '2013-04-20', 0], ['2013-11-29', '2013-12-20', 0], ['2014-02-01', '2014-04-14', 0],
+  ['2016-08-03', '2017-12-16', 1], ['2017-12-16', '2018-02-07', 0], ['2018-11-07', '2018-12-16', 0], ['2018-12-16', '2019-06-27', 1], ['2020-03-07', '2020-03-14', 0], ['2020-03-17', '2021-04-14', 1], ['2021-05-09', '2021-06-23', 0], ['2022-03-30', '2022-06-19', 0], ['2022-11-05', '2022-11-22', 0],
+  ['2023-01-01', '2024-03-14', 1], ['2024-09-07', '2024-12-17', 1], ['2025-01-20', '2025-04-07', 0], ['2025-04-07', '2025-10-06', 1], ['2025-10-06', '2026-02-09', 0], ['2026-11-10', '2026-11-21', 0], ['2026-12-02', '2026-12-06', 0]]
+  .map(([a, b, up]) => ({ a, b, up: !!up, kA: kOf(a), kB: kOf(b) }));
+if (Q.has('sim')) window.__RUSH = RUSH;
+let RF = null;   // fine corridor-centre offsets (decades) on a grid of 1/7 candle, oldest first
+function rushFine(up, lo, Vk) {   // up / lo: the band per candle j (oldest first); Vk(k): the chart's zoom there (decades a 526 px screen)
+  const h = 1 / 7, k0 = Math.min(N - 1, Math.max(...RUSH.map(r => r.kA)) + 5), M = Math.floor(k0 / h) + 1, b = new Float64Array(M), x = new Float64Array(M), U = new Float64Array(M), D = new Float64Array(M), C = CONFIG;
+  const at = (a, k) => { const j = N - 1 - k, i = Math.max(0, Math.min(N - 2, Math.floor(j))), f = Math.max(0, Math.min(1, j - i)); return a[i] + (a[i + 1] - a[i]) * f; };
+  const P = (k, sg) => { const u = (dayMs(k) - DAILY0) / DAY; let s = 0, n = 0; for (let d = -12; d <= 12; d++) { const i = Math.floor(u) + d, f = u - Math.floor(u), v0 = DAILY[i], v1 = DAILY[i + 1] || v0; if (!(v0 > 0)) continue; const w = Math.exp(-((d - f) ** 2) / (2 * sg * sg)); s += w * lg(v0 + (v1 - v0) * f); n += w; } return n > 4 ? s / n : null; };   // smoothed log close, sg days: a day is ~1/57 s, so this only takes out the daily jitter (falls 2.5 days, so a crash keeps its cliff; rises 5)
+  for (let i = 0; i < M; i++) { const k = k0 - i * h; let f = 0, uu = 0, dd = 0; for (const r of RUSH) { const o = k > r.kA ? k - r.kA : k < r.kB ? r.kB - k : 0; if (o >= 3) continue; const t = 1 - o / 3, e = t * t * (3 - 2 * t); f = Math.max(f, e); if (r.up) uu = Math.max(uu, e); else dd = Math.max(dd, e); }
+    const m = (at(up, k) + at(lo, k)) / 2, p = f ? P(k, dd > uu ? 2.5 : 5) : null, v = Vk(k) / 526 * h / C.weeksPerSec; b[i] = m; x[i] = p == null ? m : m + (p - m) * f; U[i] = (C.climbSafe + (C.rushClimb - C.climbSafe) * uu) * v; D[i] = (C.diveSafe + (C.rushDive - C.diveSafe) * dd) * v; }
+  for (let it = 0; it < 3000; it++) { let worst = 0; const fix = (i) => { const g = x[i] - x[i - 1]; if (g > U[i]) { const e = (g - U[i]) / 2; x[i] -= e; x[i - 1] += e; worst = Math.max(worst, e); } else if (g < -D[i]) { const e = (-D[i] - g) / 2; x[i] += e; x[i - 1] -= e; worst = Math.max(worst, e); } };
+    if (it % 2) for (let i = 1; i < M; i++) fix(i); else for (let i = M - 1; i > 0; i--) fix(i); if (worst < 2e-5) break; }   // spread every too-steep step over its neighbours until none is left
+  for (let pass = 0; pass < 30; pass++) for (let i = 1; i < M - 1; i++) x[i] = 0.25 * x[i - 1] + 0.5 * x[i] + 0.25 * x[i + 1];
+  const off = new Float64Array(M); for (let i = 0; i < M; i++) off[i] = Math.abs(x[i] - b[i]) < 1e-4 ? 0 : x[i] - b[i];
+  return { k0, h, M, off };
+}
+const rushOff = (k) => { const u = (RF.k0 - k) / RF.h; if (!(u >= 0) || u >= RF.M - 1) return 0; const i = Math.floor(u), f = u - i; return RF.off[i] + (RF.off[i + 1] - RF.off[i]) * f; };
 function buildBands() { // Bollinger (20w, 2σ) on log close, forward in time, lightly smoothed so it is flyable (a function so ?tune can rebuild it live)
   const cl = RAW.map(r => lg(r[4])), mids = [], halfs = [];
   for (let j = 0; j < N; j++) {
@@ -2465,6 +2487,7 @@ function buildBands() { // Bollinger (20w, 2σ) on log close, forward in time, l
   }
   const vs = sm(RAW.map(r => r[5]), 12);
   for (let j = 0; j < N; j++) Object.assign(W[N - 1 - j], { up: up[j], lo: lo[j], sma: mids[j], bw: bw[j], vAvg: vs[j] });
+  RF = RUSH.length ? rushFine(up, lo, (k) => { const j = N - 1 - k, t = Math.min(1, Math.max(0, (kE - k) / (kE - kL))), e = t * t * (3 - 2 * t); return (CONFIG.zoomEarly + (CONFIG.zoom - CONFIG.zoomEarly) * e) * lateF(Math.max(0, k)) * steepF(Math.max(0, k)); }) : null;
 }
 buildBands();
 const ORIGIN_L = lg(W[N - 1].c);
@@ -2725,7 +2748,7 @@ const xOf = (k) => PX - (cOf(k) - SC()) * PXW;        // past is to the LEFT
 const kAtX = (x) => kC(SC() + (PX - x) / PXW);
 
 // the band as drawn: on a sky-high run it closes in to a steep chimney around the price, the way the first version did
-function band(k) { let up = interp(k, 'up'), lo = interp(k, 'lo'); const t = STG_ON && STG.tube(k); if (t) { const m = lerp((up + lo) / 2, STG.tubeAt(k), t), h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * STG.tubeH / ppl(), t); up = m + h; lo = m - h; } return { up, lo }; }
+function band(k) { let up = interp(k, 'up'), lo = interp(k, 'lo'); if (RF) { const d = rushOff(k); up += d; lo += d; } const t = STG_ON && STG.tube(k); if (t) { const m = lerp((up + lo) / 2, STG.tubeAt(k), t), h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * STG.tubeH / ppl(), t); up = m + h; lo = m - h; } return { up, lo }; }
 function lane(k) {
   let up, lo;
   if (k > ORIGIN_K) {
@@ -3119,6 +3142,7 @@ function update(dt) {
   const wps = STG_ON ? STG.wps * G.speedMul : (G.s > ORIGIN_K ? CONFIG.originWeeksPerSec : CONFIG.weeksPerSec) * G.speedMul * G.slow * Math.min(1, 0.35 + (G.t - (G.t0 || 0)) * 0.25);
   const prevS = G.s; G.s = Math.max(0, G.s - wps * dt); if (STG_ON) G.s = Math.max(STG.cur.k1, G.s);
 
+  if (FUSE) rushStep(dt);
   if (BOT) bot(dt);
   const C = CONFIG;
   G.cd = Math.max(0, (G.cd || 0) - dt); G.puff = Math.max(0, (G.puff || 0) - dt); G.superFx = Math.max(0, (G.superFx || 0) - dt);
@@ -3138,7 +3162,8 @@ function update(dt) {
       G.parts.push({ x: PX + 18, y: yOf(G.pL) + 10, vx: rand(20, 50), vy: rand(-10, 10), life: 0.6, t: 0, color: 'rgba(230,235,255,0.5)', r: 4, smoke: true });
     }
   }
-  const vy0 = G.vy; G.vy = Math.min(C.vyDown * PHYS, G.vy + C.gravity * PHYS * dt * (STG_ON ? STG.feel('g') * (STG.thrust > 0 && G.vy < 0 ? 0.35 : 1) : 1));
+  const RG = FUSE ? G.rushG || 1 : 1, RV = FUSE ? G.rushV || 1 : 1;
+  const vy0 = G.vy; G.vy = Math.min(C.vyDown * PHYS * RV, G.vy + C.gravity * PHYS * RG * dt * (STG_ON ? STG.feel('g') * (STG.thrust > 0 && G.vy < 0 ? 0.35 : 1) : 1));
   G.jellyV = (G.jellyV || 0) + (-420 * (G.jelly || 0) - 9 * (G.jellyV || 0)) * dt; G.jelly = (G.jelly || 0) + G.jellyV * dt;
   // 位移按这一帧的平均速度算，再补上原来 60 帧算法自带的半步偏移：60Hz 下和原来逐帧一致，30 / 90 / 120 / 144Hz 跳得一样高（原来 24Hz 比 144Hz 矮 15%）
   G.pL -= ((vy0 + G.vy) / 2 + (G.vy - vy0) / dt / 120) * dt / ppl();
@@ -3278,6 +3303,15 @@ function hurt(why, kind, storm) {
   if (G.hearts <= 0) gameOver();
 }
 // calm camera: fixed zoom, and it only pans when the lane drifts out of a dead zone (Zimo got motion-sick)
+// fusion: a fall is heavier and faster (gravity and top falling speed ×1.5: you dive and brake, instead of just letting go);
+// a rise is heavier by how slowly the corridor climbs just ahead, so keeping up takes about rushTaps taps a second (a steep rise stays as it was: m = 1)
+function rushStep(dt) {
+  const C = CONFIG, r = RUSH.find(x => G.s <= x.kA && G.s >= x.kB) || null; let g = 1, vd = 1;
+  if (r && !r.up) { g = C.rushFallG; vd = C.rushFallV; }
+  else if (r) { const a = lane(G.s).mid, b = lane(Math.max(0, kC(SC() - C.weeksPerSec * 0.6))).mid, v = Math.max(0, (b - a) * ppl() / 0.6 / PHYS); g = clamp(2 * C.rushTaps * (C.flap - v) / C.gravity, 1, C.rushRiseG); }
+  if (!(G.runTime > 0.05)) { G.rushG = G.rushV = 1; G.rushF = 0; }
+  const e = Math.min(1, dt * 5); G.rushG = lerp(G.rushG || 1, g, e); G.rushV = lerp(G.rushV || 1, vd, e); G.rushF = lerp(G.rushF || 0, r ? (r.up ? 1 : -1) : 0, e); G.rush = r;
+}
 function camera(dt) {
   const zv = STG_ON && STG.zoomV(); G.V = lerp(G.V, zv || targetV(G.s), Math.min(1, dt * (zv ? 3.2 : STG_ON ? 1.5 : 0.8)));   // a crash is watched from close up
   const altTarget = Math.max(0, (G.camL - groundAt(G.s)) * ppl());
@@ -3323,7 +3357,7 @@ function bot(dt) {
   perceived.push({ t: G.t, ty: ty + (human ? rand(-10, 10) : 0), py: yOf(G.pL), vy: G.vy });
   while (perceived.length > 1 && perceived[0].t < G.t - (human ? 0.2 : 0)) perceived.shift();
   const p = perceived[0], h = 0.12 + (human ? 0.2 : 0);
-  const gv = CONFIG.gravity * PHYS, fl = CONFIG.flap * PHYS;
+  const gv = CONFIG.gravity * PHYS * (FUSE ? G.rushG || 1 : 1), fl = CONFIG.flap * PHYS;
   const predicted = p.py + p.vy * h + 0.5 * gv * h * h;
   const arc = fl * fl / (2 * gv);   // aim so the hop's arc is centred on the target
   // the human model sees a 200ms-old picture, extrapolates it, and won't tap again before it has seen its last tap land
@@ -3506,6 +3540,7 @@ function renderWorld() {
   ctx.save();
   SHK = G.shake > 0 && CONFIG.uiShake ? [Math.round(rand(-5, 5) * G.shake), Math.round(rand(-5, 5) * G.shake)] : [0, 0];   // whole pixels, so the scene's columns stay seamless
   if (STG_ON && STG.quake > 0 && G.phase === 'play') { const q = 14 * STG.quake; SHK = [Math.round(rand(-q, q) * 0.6), Math.round(rand(-q, q))]; }   // only at the peaks of the ride: lift-off, the summit, the bottom of a crash. A hit stays still, as Niq set it
+  else if (FUSE && G.phase === 'play' && (G.rushF || 0) < -0.05 && G.vy > 0) { const q = 3.2 * -G.rushF * clamp(G.vy / (CONFIG.vyDown * PHYS), 0, 1.3); SHK = [Math.round(rand(-q, q) * 0.5), Math.round(rand(-q, q))]; }   // fusion: diving through a crash shakes a little, harder the faster you drop
   ctx.translate(SHK[0], SHK[1]);
   tuneLayer('bg', () => { if (PXFULL || sceneCovers()) {} else if (LIGHT) { drawSkyDay(); drawSceneryDay(); } else { drawSky(); drawNightEra(); ctx.save(); ctx.translate(0, (G.altPx || 0) * 0.6); drawScenery(); ctx.restore(); drawCloudSea(G.altPx || 0); }
   drawEraBack(); drawFinish(); });   // (V13 haze veil tried and dropped: the team preferred a plain cross-fade of the two scenes)
@@ -5239,9 +5274,24 @@ function updateMoves(dt) {
   if (G.mvOut) { G.mvOut.t += dt; if (G.mvOut.t > (G.mvOut.fast ? 0.15 : 0.6)) G.mvOut = null; }
   if (G.riseOut && (G.riseOut.t += dt) > 2.6) G.riseOut = null;
 }
+// fusion: speed lines while a big move is on. In a fall the world rushes up past you, in a rise down; the angle is fixed (not the rider's), so they read as speed, not rain
+function drawRush() {
+  const f = G.rushF || 0; if (G.phase !== 'play' || Math.abs(f) < 0.05) return;
+  const fall = f < 0, sp0 = fall ? clamp(G.vy / (CONFIG.vyDown * PHYS), 0.35, 1.2) : 0.55, I = Math.abs(f) * sp0, n = Math.round((MOBILE ? 10 : 16) * Math.min(1, I)), dir = fall ? -1 : 1, py = yOf(G.pL);
+  if (!n) return; ctx.save(); ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const len = (50 + hash(i + 31) * 80) * (0.6 + 0.5 * I), sp = (900 + hash(i + 32) * 700) * (0.5 + 0.6 * I), H = VH + len * 2, ux = 0.28, uy = dir;   // direction of travel on screen
+    const sy = ((hash(i + 33) * H + uy * G.t * sp) % H + H) % H - len, sx = ((hash(i + 34) * (VW + 200) - ux * G.t * sp * 0.5) % (VW + 200) + VW + 200) % (VW + 200) - 100;
+    if (Math.abs(sx - PX) < 70 && Math.abs(sy - py) < 80) continue;
+    const al = (fall ? 0.5 : 0.32) * Math.min(1, I) * (0.45 + 0.55 * hash(i + 35)), ex = sx - ux * len * 0.5, ey = sy - uy * len;
+    ctx.lineWidth = 3; ctx.strokeStyle = `rgba(255,255,255,${al * 0.45})`; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.lineWidth = 1.4; ctx.strokeStyle = `rgba(255,255,255,${al})`; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+  }
+  ctx.restore();
+}
 // screen-space feel: speed streaks rushing past, a tinted edge, and the live percentage
 function drawMoves() {
-  if (FUSE) return drawRise();
+  if (FUSE) { drawRush(); return drawRise(); }
   const cur = G.mv || G.mvOut; if (!cur || G.phase !== 'play' || !CONFIG.uiMoves) return;
   const m = cur.m, outT = G.mvOut && G.mvOut.fast ? 0.15 : 0.6, env = G.mv ? Math.min(1, G.mv.t / 0.4) : Math.max(0, 1 - G.mvOut.t / outT);
   const a = lane(G.s).mid, b = lane(Math.max(0, G.s - 1)).mid, wps = CONFIG.weeksPerSec * G.speedMul * (G.slow || 1);
