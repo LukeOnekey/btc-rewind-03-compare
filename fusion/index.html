@@ -1912,7 +1912,7 @@ function upArrows(c, S) { const o = STG.cur; if (!o.ups) { o.ups = []; for (let 
 
 // ---------- the world waits: the first super jump, the first steering ----------
 STG.stopTap = (now) => { const s = STG.stop; if (!s || s.need !== 'super' || s.t < 0.7) return; s.n = now - s.last <= 0.36 ? s.n + 1 : 1; s.last = now; s.all++; E.sfx('puff'); E.buzz(10); if (s.n >= 4 || s.all >= 12) STG.release(); };
-STG.release = () => { const s = STG.stop; if (!s) return; STG.stop = null; STG.taught[s.need] = true; STG.grace = 1; if (STG.dlg) STG.dlg.life = Math.max(STG.dlg.life, STG.dlg.t + 1.4); if (s.need !== 'steer') { E.G.flapReq = E.G.superReq = true; STG.thrust = 0.7; STG.quake = 0.5; } };
+STG.release = () => { const s = STG.stop; if (!s) return; STG.stop = null; STG.taught[s.need] = true; STG.grace = STG.fuse ? 0.3 : 1; if (STG.dlg) STG.dlg.life = Math.max(STG.dlg.life, STG.dlg.t + 1.4); if (s.need !== 'steer') { E.G.flapReq = E.G.superReq = true; STG.thrust = STG.fuse ? 0 : 0.7; STG.quake = 0.5; } };
 STG.stopTick = (dt) => { const s = STG.stop; s.t += dt; if (STG.dlg) STG.dlg.t = Math.min(STG.dlg.t + dt, STG.dlg.life - 1.4); if (E.BOT && s.t > 1.2) return STG.release();
   { const y = E.yOf(E.G.pL), to = E.CH_TOP + (E.CH_BOT - E.CH_TOP) * (E.SHORT ? 0.62 : 0.58); E.G.camL += (E.Lof(y) - E.Lof(to)) * Math.min(1, dt * 6); STG.P.y = E.yOf(E.G.pL); STG.S.fy = null; }   // bring the rider to the middle of the screen, clear of the speech box
   if (s.need === 'look' && s.t > 0.95) STG.release();
@@ -2165,7 +2165,7 @@ STG.reg('genesis', {
 STG.reg('pizza', { init(S) { S.heart(5, 0.7, 'pizza'); S.heart(6.4, 0.3, 'pizza'); } });
 
 // autumn 2010: the first surge. The world stops until the player has tried the super jump. In December the man who wrote it all signs off for good: his account goes dark as we pass
-STG.reg('bubble1', { how: '2011-04-13', stop: 'super', init(S) { const q0 = S.qd('2010-12-13'); S.data.q0 = q0; S.put({ q: q0 + 1, f: 0.2, draw: (c, x, y) => { const on = S.q < q0 + 0.3, k = z(S) * 1.15; c.translate(x, y); c.scale(k, k);
+STG.reg('bubble1', { how: '2011-03-20', stop: 'super', init(S) { const q0 = S.qd('2010-12-13'); S.data.q0 = q0; S.put({ q: q0 + 1, f: 0.2, draw: (c, x, y) => { const on = S.q < q0 + 0.3, k = z(S) * 1.15; c.translate(x, y); c.scale(k, k);
   S.box(-27, -30, 54, 60, 8, on ? '#22304a' : '#15161f', on ? '#7cf0b0' : '#4b5066'); px(c, on ? '#46597d' : '#262836', -16, -22, 32, 32); px(c, '#0c0d16', -10, -14, 20, 20); if (on) { px(c, '#7cf0b0', -6, -6, 4, 5); px(c, '#7cf0b0', 3, -6, 4, 5); } px(c, on ? '#46597d' : '#262836', -20, 10, 40, 14); px(c, on ? '#4fe08f' : '#5a5d70', 14, 18, 8, 8); } });
   const q1 = S.qd('2011-06-20'); wreck(S, [[q1, 0.86]], '黑客盗币崩盘碎块'); },
   update(S) { if (!S.data.said && S.q > S.data.q0 - 1.2) { S.data.said = 1; S.say(S.o.npc.who, S.o.npc.late); } } });
@@ -3071,8 +3071,8 @@ function update(dt) {
     G.flapReq = false;
     if (G.superReq) {
       G.superReq = false; G.superFx = 0.7; G.cd = C.flapCooldown; G.lastFlapT = G.t; G.lastFlapR = G.runTime; G.puff = 0.3;
-      const big = STG_ON && STG.climb(); if (big) { STG.rush = 0.6; G.superFx = 0.7; G.shake = Math.max(G.shake || 0, 0.25); if (STG.S.rise > 0) STG.thrust = 0.6; } G.superN = G.t - (G.superAt ?? -9) < 1.7 && G.t > G.superAt ? Math.min(4, (G.superN || 0) + 1) : 0; G.superAt = G.t;   // one after another: the leverage goes up
-      G.vy = -C.flap * PHYS * Math.sqrt(big ? 3 : C.superMul) * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1; if (G.beh) G.beh.supers++;
+      const big = STG_ON && STG.climb(); if (big && !FUSE) { STG.rush = 0.6; G.superFx = 0.7; G.shake = Math.max(G.shake || 0, 0.25); if (STG.S.rise > 0) STG.thrust = 0.6; } G.superN = G.t - (G.superAt ?? -9) < 1.7 && G.t > G.superAt ? Math.min(4, (G.superN || 0) + 1) : 0; G.superAt = G.t;   // one after another: the leverage goes up
+      G.vy = -C.flap * PHYS * Math.sqrt(big && !FUSE ? 3 : C.superMul) * (G.updraft > 0 ? 1.22 : 1); G.supers = (G.supers || 0) + 1; if (G.beh) G.beh.supers++;
       sfx('gate'); buzz(25); burst(PX, yOf(G.pL), '#ffd27a', 40, 420);
       for (let i = 0; i < 28; i++) G.parts.push({ x: PX - 10 + rand(-6, 6), y: yOf(G.pL) + 12, vx: rand(-60, 60), vy: rand(260, 520), life: rand(0.35, 0.7), t: 0, color: Math.random() < 0.5 ? '#fff3c4' : '#ffb03a', r: rand(2.5, 5), glow: true });
     } else if (G.cd <= 0) {
@@ -3805,17 +3805,22 @@ function drawLanePrices() {
   const every = Math.round(CONFIG.priceTagEvery); if (!every || G.phase === 'title') return;
   const kR = Math.max(0, Math.floor(kAtX(VW + 60))), kL = Math.min(N - 1, Math.ceil(kAtX(-60)));
   ctx.save(); ctx.font = `${MOBILE ? 26 : 32}px ${PIX}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const yr = (k) => new Date(dayMs(k)).getUTCFullYear();
+  const yr = (k) => new Date(dayMs(k)).getUTCFullYear(); let lastX = null;
   for (let k = kR; k <= kL; k++) {
-    if (k + 1 >= N || yr(k) === yr(k + 1)) continue;   // 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
+    const mo = (q) => new Date(dayMs(q)).getUTCMonth(); if (k + 1 >= N || (FUSE ? mo(k) === mo(k + 1) || mo(k) % 3 : yr(k) === yr(k + 1))) continue; if (FUSE && lastX != null && lastX - xOf(k) < (MOBILE ? 170 : 240)) continue; lastX = xOf(k);   // fusion: every quarter, not closer than 240 px. 2026-12-11 UI 精简：只在每年第一根 K 线标一次价格（原来每 13 根一个，屏幕上同时挂三四个数字）
     const x = xOf(k), y = yOf(lane(k).up), t = fmtPrice(W[k].c), w = ctx.measureText(t).width + 28;
     const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;   // 从屏幕边缘淡入，不会被切半个
     ctx.globalAlpha = a;
     const h = MOBILE ? 38 : 46;
     let edge = y; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) edge = Math.min(edge, yOf(lane(kAtX(xx)).up));   // 牌子整个宽度下面的航道上沿取最高处，牌子放在它上面，不压进航道
-    const top = edge - 12 - h;
-    if (top < 4 || (CONFIG.uiCenterHud && top < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300))) continue;   // 出了屏幕顶，或会压到上方正中的年月，就不标这一个
-    ctx.fillStyle = 'rgba(18,20,34,0.85)'; ctx.fillRect(x - 1, top + h, 2, y - top - h);   // 竖杆从牌子底一直连到正下方的上轨
+    let top = edge - 12 - h, pole = [top + h, y - top - h];
+    const blocked = (t) => t < 4 || (CONFIG.uiCenterHud && t < (G.hudBottom || 130) && Math.abs(x - VW / 2) < (MOBILE ? 200 : 300)) || (FUSE && STG.dlg && t < (MOBILE ? 300 : 250) && Math.abs(x - VW / 2) < (MOBILE ? VW : 360));
+    if (blocked(top)) {   // fusion: no room above the lane (or the NPC box is there): hang the tag under the lower line instead of dropping it
+      if (!FUSE) continue;
+      let lo = yOf(lane(k).lo), eb = lo; for (let xx = x - w / 2 - 6; xx <= x + w / 2 + 6; xx += 6) eb = Math.max(eb, yOf(lane(kAtX(xx)).lo));
+      top = eb + 12; if (top + h > VOL_BOT - 6 || blocked(top)) continue; pole = [lo, top - lo];
+    }
+    ctx.fillStyle = 'rgba(18,20,34,0.85)'; ctx.fillRect(x - 1, pole[0], 2, pole[1]);   // 竖杆从牌子连到航道边
     roundRect(x - w / 2, top, w, h, h / 2, 'rgba(18,20,34,0.85)', 'rgba(255,255,255,0.45)');
     ctx.fillStyle = '#ffd27a'; ctx.fillText(t, x, top + h / 2 + 1);
   }
