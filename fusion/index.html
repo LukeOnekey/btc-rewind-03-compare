@@ -5542,9 +5542,16 @@ function drawHUD() {
     const row = SHORT ? Math.round(ctx.measureText(ym).width) : 0;   // 横屏手机：年月和章节名并排一行，不再往下占三行
     if (SHORT && !STG_ON) { ctx.font = `${lf}px ${PIX}`; ymx = Math.round(cx - (ctx.measureText(name).width + 28 + 10) / 2); ctx.font = `${fs}px ${PIX}`; }
     if (STG_ON && FUSE && name) {   // Niq 2026-12-15: the era's name back, right after the date in the same type ("2024.02 ETF 时代"); shrinks to fit on phones
-      const t = ym + ' ' + name, room = VW - (MOBILE ? 120 : 260), tw = ctx.measureText(t).width;
-      if (tw > room) { const f2 = Math.max(16, Math.floor(fs * room / tw)); ctx.font = `${f2}px ${PIX}`; }
-      pxText(t, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3); ctx.font = `${fs}px ${PIX}`;
+      if (!(now - (HUDNUM.btnAt || -9e9) < 1000)) { HUDNUM.btnAt = now; let half = VW / 2 - 64;   // room between the sound / pause buttons, measured from where they really are (once a second)
+        for (const id of ['soundBtn', 'pauseBtn']) { const el = document.getElementById(id), r = el && el.getBoundingClientRect(); if (!r || !r.width) continue; half = Math.min(half, r.right < VW / 2 ? VW / 2 - r.right : r.left > VW / 2 ? r.left - VW / 2 : half); }
+        HUDNUM.room = Math.max(120, 2 * (half - 12)); }
+      const room = HUDNUM.room || VW - 140, fit = (t, f0, lo) => { let f = f0; for (; f > lo; f--) { ctx.font = `${f}px ${PIX}`; if (ctx.measureText(t).width + 8 <= room) break; } return f; };
+      const one = ym + ' ' + name, f1 = fit(one, fs, Math.ceil(fs * 0.75) - 1);
+      if (f1 >= Math.ceil(fs * 0.75)) { ctx.font = `${f1}px ${PIX}`; pxText(one, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', f1 >= 30 ? 3 : 2); }   // fits on one line at 75% or more
+      else {   // too long for one line: the date as it was, the era's name under it, as large as fits
+        const fd = fit(ym, fs, 16); ctx.font = `${fd}px ${PIX}`; pxText(ym, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', fd >= 30 ? 3 : 2);
+        const fn = fit(name, Math.round(fs * 0.62), 14); ctx.font = `${fn}px ${PIX}`; y += fn + 6; pxText(name, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 2); y += 6; }
+      ctx.font = `${fs}px ${PIX}`;
     } else
     pxText(ym, ymx, y, '#fffaf0', 'rgba(16,18,32,0.94)', 3);
     const by = SHORT ? Math.round(y - fs * 0.36 - bh / 2) : y + 12; ctx.font = `${lf}px ${PIX}`;
