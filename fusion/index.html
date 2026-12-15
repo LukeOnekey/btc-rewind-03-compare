@@ -1851,7 +1851,8 @@ STG.tick = (dt) => {
   if (STG.dlg) { STG.dlg.t += dt / (STG.slowK || 1); if (STG.dlg.t >= STG.dlg.life) STG.dlg = null; } if (!STG.dlg && STG.queue.length) STG.dlg = STG.queue.shift();
   IN.tap = G.flapReq || tapQ; tapQ = false; G.score = Math.max(G.score, Math.floor(E.END_K - G.s));
   if (S.howQ != null && S.q >= S.howQ) { S.howQ = null; const n = o.npc, need = o.def.stop, l = { who: n.who, npc: o.def.npc, id: n.id, text: n.how, t: 0, life: hold(n.how) }; STG.dlg = l; STG.queue = STG.queue.filter(x => x.cap);
-    if (need && !STG.taught[need] && !(STG.fuse && need === 'steer')) { l.life += 1.2; STG.stop = { need, t: 0, n: 0, all: 0, last: -9 }; E.sfx('gate'); } }
+    if (need && !STG.taught[need] && !(STG.fuse && (need === 'steer' || need === 'super'))) {   // fusion (Niq 2026-12-15): the super-jump line is a reminder, the world does not stop for it
+      l.life += 1.2; STG.stop = { need, t: 0, n: 0, all: 0, last: -9 }; E.sfx('gate'); } }
   const dodge = !!o.dg && S.q >= o.dg[0] && S.q < o.dg[1], auto = !dodge && !!(o.def.auto && o.def.auto(S)); S.dodging = dodge;
   if (STG.held && !dodge && o.fw) { for (const m of S.mv) if (m.why && m.x > 0 && m.x < E.VW) E.burst(m.x, m.y, '#ff8a7a', 6, 140); S.mv = []; }   // the drop is over: the wreckage goes, nothing red stays that no longer hurts
   if (STG.held && !dodge && !auto) { G.vy = -E.CONFIG.flap * 0.7 * E.PHYS; STG.grace = 1.1; E.sfx('puff'); } STG.held = dodge || auto; STG.grace = Math.max(0, (STG.grace || 0) - dt);   // handing the taps back: one puff and a second of grace, so nobody drops out of the air
@@ -1909,7 +1910,7 @@ function things(S, dt) {
     const l = S.ln(b.q), h = l.y1 - l.y0, c = (v) => typeof v === 'function' ? v(S.age) : v; b.l = l; if (b.age == null) b.age = 0; b.age += dt;
     if (b.gate) { if (b.gaps) { const gs = b.gaps(S.age).map(([lo, hi]) => [l.y1 - hi * h, l.y1 - lo * h]); let bi = 0; gs.forEach((gg, i) => { if (Math.abs((gg[0] + gg[1]) / 2 - P.y) < Math.abs((gs[bi][0] + gs[bi][1]) / 2 - P.y)) bi = i; }); b.t = gs[bi][0]; b.b = gs[bi][1]; b.via = bi; } else { const g = c(b.g), m = c(b.c); b.t = l.y1 - (m + g) * h; b.b = l.y1 - (m - g) * h; } const dx = b.x - P.x;
       if (!b.hit && Math.abs(dx) < b.w / 2 + R * 0.35 && (P.y - R * 0.55 < b.t || P.y + R * 0.55 > b.b)) { b.hit = true; S.hit(b.why); }
-      if (!b.past && dx < -b.w / 2 - R * 0.4) { b.past = true; if (!b.hit) { E.sfx('gate'); if (b.pass) b.pass(b); } } continue; }
+      if (!b.past && dx < -b.w / 2 - R * 0.4) { b.past = true; if (!b.hit) E.sfx('gate'); if (b.pass) b.pass(b); } continue; }   // the door shuts behind you even if you scraped it (Niq 2026-12-15)
     b.y = l.y1 - c(b.f) * h + (b.dy || 0); if (b.got || (!b.why && !b.get)) continue;
     const d = Math.hypot(b.x - P.x, b.y - P.y); if (b.why && !b.hit && !b.near && d < b.r * 0.72 + R * 1.5 && b.x < P.x) { b.near = true; graze(P, G); } if (b.why ? d < b.r * 0.72 + R * 0.5 && !b.hit : d < b.r + R * 0.75) { if (b.why) { b.hit = true; S.hit(b.why); } else { b.got = true; b.gone = !b.stay; b.get(b); } }
   }
@@ -2328,17 +2329,17 @@ STG.reg('last', { fall: ['2026-12-02', '2026-12-03', '2026-12-06'], how: 1, hold
   // one gate: q from a date, c = middle of the gap, g = 0.29 like the doors; after you pass it the gap shuts in 0.11 s with a clang. label: on the block; why: on the result card
   const GATE = (S, d, c, label, why, col) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why, draw: PIPE(S, label, col),
     pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); };
-  // Niq 2026-12-15: gates only where the lane is flat (pipe-wide drop under 20 px, lane at least 170 px, no fall / dodge / pick-up nearby), each on a real event of that moment.
-  // Most are a door that shut on people's money, like Mt.Gox: the gap is the way out before it closes. Dates are the event's, or the nearest flat day after it
-  const SHUT = '#8a94a6', LAW = '#c8282e', FULL = '#d98c1c', LEV = '#e0444c';
+  // Niq 2026-12-15: gates only where the lane is flat (pipe-wide drop about 30 px at most in flight, lane at least 170 px, no fall / dodge / pick-up nearby).
+  // Each gate is dressed as the theme of its period, nothing obscure: the art team draws one top block and one bottom block per period (prompts: 闸门素材prompt.md)
   const ERA = {
-    y2012: [['2012-05-11', 0.5, 'Bitcoinica 被黑', '被黑关停的 Bitcoinica', SHUT], ['2012-08-20', 0.55, '储蓄信托停兑', '停止兑付的比特币储蓄信托', SHUT]],
-    rally13: [['2013-05-14', 0.5, 'Mt.Gox 账户被封', '被美国查封的 Mt.Gox 账户', LAW]],
-    flat: [['2016-03-02', 0.5, '1MB 区块塞满', '塞满的 1MB 区块', FULL], ['2016-08-13', 0.45, 'Bitfinex 被盗', '暂停提币的 Bitfinex', SHUT]],
-    bear18: [['2018-06-20', 0.5, 'Bithumb 被盗', '暂停提币的 Bithumb', SHUT]],
-    y2019: [['2019-02-05', 0.5, 'QuadrigaCX 钱包打不开', '没人能打开的 QuadrigaCX 钱包', SHUT], ['2019-07-16', 0.5, 'Libra 听证会', '拦下 Libra 的国会', LAW]],
-    y2023: [['2023-09-05', 0.5, 'SEC 推迟 ETF', '一拖再拖的 ETF 审批', LAW]],
-    meme: [['2025-06-04', 0.5, '40 倍多单爆仓', '40 倍杠杆的爆仓线', LEV]] };   // 2026: Binance paused withdrawals after its October hack, but the lane is steep for three weeks around it, so no gate
+    y2012: [['2012-05-11', 0.5, '2012 极客时代', '2012 年的极客矿机', '#5b8c5a'], ['2012-08-20', 0.55, '2012 极客时代', '2012 年的极客矿机', '#5b8c5a']],
+    rally13: [['2013-05-14', 0.5, '2013 第一次牛市', '2013 年的第一次牛市', '#d9a91c']],
+    flat: [['2016-03-02', 0.5, '2016 矿场时代', '2016 年的矿场', '#5b6472'], ['2016-08-13', 0.45, '2016 矿场时代', '2016 年的矿场', '#5b6472']],
+    bear18: [['2018-06-20', 0.5, '2018 熊市寒冬', '2018 年的熊市寒冬', '#6fa8c9']],
+    y2019: [['2019-02-05', 0.5, '2019 大厂发币', '2019 年的大厂发币', '#3a7bd5'], ['2019-07-16', 0.5, '2019 大厂发币', '2019 年的大厂发币', '#3a7bd5']],
+    nft: [['2022-02-10', 0.5, '2021 NFT 猴子', '2021 年的 NFT 猴子', '#9b59b6']],
+    y2023: [['2023-09-05', 0.5, '2023 华尔街进场', '2023 年的华尔街', '#2f3b52']],
+    meme: [['2025-06-04', 0.5, '2025 Meme 币', '2025 年的 Meme 币', '#e0444c']] };
   STG.extra = {}; for (const id in ERA) STG.extra[id] = (S) => ERA[id].forEach(([d, c, label, why, col]) => GATE(S, d, c, label, why, col));
 }
 STG.mk = { door: (S, q, c) => { let sh = null; S.gate({ q, w: 54 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '关上的提款门', draw: shutters(S), pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); },
