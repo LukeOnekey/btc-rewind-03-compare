@@ -309,9 +309,9 @@ if (LANG === 'en') { document.documentElement.lang = 'en'; document.documentElem
       <div class="stats" id="overStats"></div>
       <div class="row">
         <button class="primary" id="retryBtn">再来一趟</button>
-        <button id="contBtn">从这一关继续</button>
+        <button id="contBtn">充值比特币信仰，原地复活</button>
       </div>
-      <p class="tiny" style="margin:6px 0 0;text-align:center">从这一关继续，飞到终点也算通关</p>
+      <p class="tiny" style="margin:6px 0 0;text-align:center">原地复活，飞到终点也算通关</p>
       <div class="row">
         <button id="copyBtn">分享本局</button>
         <button class="homeBtn">返回首页</button>
@@ -397,7 +397,7 @@ const EN = {
   '右键保存图片': 'Right-click to save',
   '历史继续往前，你的喷气背包先歇了。': 'History kept going. Your jetpack didn\'t.',
   '再来一趟': 'Fly again',
-  '从本章继续': 'Retry chapter', '从这一关继续': 'Retry stage', '从这一关继续，飞到终点也算通关': 'Stage retries count as a clear',
+  '从本章继续': 'Retry chapter', '从这一关继续': 'Retry stage', '从这一关继续，飞到终点也算通关': 'Stage retries count as a clear', '充值比特币信仰，原地复活': 'Top up your Bitcoin faith: respawn here', '原地复活，飞到终点也算通关': 'Respawned runs still count as a clear', '信仰充值 · 原地复活': 'Faith topped up · back in',
   '分享本局': 'Share',
   '从创世区块飞到今天，居然还完好无损。': 'Genesis to today, and somehow still in one piece.',
   '抵达时间': 'Reached',
@@ -2365,6 +2365,7 @@ const CONFIG = {
   chapterHeal: false,         // 每进一章补一颗心（只开这个≈54%，两个都开≈88%）
   hearts: 3,
   rookieRuns: 3,              // 这台设备的头几局，序章（还没有价格的教学段）撞了只弹开、不掉心；0 = 关
+  riseRoom: 0.3,              // 融合版：上涨段航道最多加宽多少（0.3 = 30%）
   readyStart: 3, readyResume: 1.5,   // 开局 / 暂停恢复后最多等几秒第一下点击（0 = 不等，原来的行为）
   shareUrl: 'https://lukeonekey.github.io/btc-rewind-03-compare/demo/',   // 分享文案里的游戏链接：放在哪个网址上就自动用哪个（见 gameUrl），这里只是本地打开时的备用
   weeksPerSec: 8.2,           // 价格段速度（周/秒）：全程约 2 分钟
@@ -2527,6 +2528,9 @@ function buildBands() { // Bollinger (20w, 2σ) on log close, forward in time, l
   // width: the usual 2σ, capped at 30% of the chart each side, plus extra room while the price is moving fast
   const late = (j) => STG_ON && !FUSE ? 1.12 - 0.12 * Math.max(0, Math.min(1, (kOf('2018-06-01') - (N - 1 - j)) / 120)) : 1;   // the new course starts forgiving and narrows from mid-2018 on
   const hw = halfs.map((h, j) => lateF(N - 1 - j) * late(j) * SF[j] * CONFIG.band * CONFIG.room * (Math.min(h, 0.3 * Vb0(j)) + CONFIG.moveRoom * Math.abs((fast[Math.min(N - 1, j + 2)] - fast[Math.max(0, j - 2)]) / 4)));   // × SF: same width in pixels when zoomed in
+  if (FUSE) {   // Niq 2026-12-15: climbing stretches were too tight. Where the price climbs (from ~10 px a week on screen, full from ~30) the lane is up to 30% wider
+    const rw = sm(fast.map((_, j) => { const px = (fast[Math.min(N - 1, j + 2)] - fast[Math.max(0, j - 2)]) / 4 / V0(j) * 526, t = Math.min(1, Math.max(0, (px - 10) / 20)); return 1 + CONFIG.riseRoom * t * t * (3 - 2 * t); }), 3);
+    for (let j = 0; j < N; j++) W[N - 1 - j].rw = rw[j]; }   // applied in lane(), after the minimum width, so the narrow late lanes widen too
   const up = sm(lm.map((m, j) => m + hw[j]), 2), lo = sm(lm.map((m, j) => m - hw[j]), 2), bw = sm(halfs.map(h => 2 * h), 10);
   if (STG_ON && !FUSE) {   // the smoothed lane misses the sharpest tops and bottoms (June 2011, 12 March 2020…): lift or lower it there so the price itself always stays inside
     const top = [], bot = [];
@@ -2809,6 +2813,7 @@ function lane(k) {
   } else { const b = band(Math.max(0, k)); up = b.up; lo = b.lo; }
   const minHalf = CONFIG.band * CONFIG.room * Math.max(100, (CH_BOT - CH_TOP) * 0.2) / ppl() / ZF, mid = (up + lo) / 2;
   if ((up - lo) / 2 < minHalf) { up = mid + minHalf; lo = mid - minHalf; }
+  if (FUSE && k <= ORIGIN_K) { const r = interp(Math.max(0, k), 'rw') || 1; if (r > 1) { const m2 = (up + lo) / 2, h2 = (up - lo) / 2 * r; up = m2 + h2; lo = m2 - h2; } }
   if (STG_ON) { const f = STG.chute(k); if (f) {   // a crash: for these days the lane follows the real closes instead of the smoothed band, and its two lines stand a little apart sideways, so it drops like the chart did
     const M = (q) => { q = Math.max(0, q); const e = band(q), b = (e.up + e.lo) / 2, w = STG.chuteW(f, q); return w > 0 ? lerp(b, lg(dayClose(clamp(q, f.k1, f.k0))), w) : b; }, w = STG.chuteW(f, k), m = M(k), c = cOf(k), h = lerp((up - lo) / 2, (CH_BOT - CH_TOP) * 0.24 / ppl(), c > f.c0 ? STG.ss(1 - (c - f.c0) / 4) : c < f.c1 ? STG.ss(1 - (f.c1 - c) / 4.5) : 1), a = STG.chuteA() * w;   // before the top and after the low it eases from and to the band, and is wide again by the time the price jumps about
     return { up: Math.max(m, M(kC(c + a))) + h, lo: Math.min(m, M(kC(c - a))) - h, mid: m }; }
@@ -3199,7 +3204,7 @@ function update(dt) {
   if (FUSE) rushStep(dt);
   if (BOT) bot(dt);
   const C = CONFIG;
-  G.cd = Math.max(0, (G.cd || 0) - dt); G.puff = Math.max(0, (G.puff || 0) - dt); G.superFx = Math.max(0, (G.superFx || 0) - dt);
+  G.cd = Math.max(0, (G.cd || 0) - dt); G.puff = Math.max(0, (G.puff || 0) - dt); G.superFx = Math.max(0, (G.superFx || 0) - dt); G.reviveT = Math.max(0, (G.reviveT || 0) - dt);
   if (G.flapReq) {
     G.flapReq = false;
     if (G.superReq) {
@@ -3611,7 +3616,7 @@ function renderWorld() {
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; drawSpikes(); drawClouds(); ctx.restore();
   drawMonsters(); drawTraderSprites(); drawGateLabels();
   if (STG_ON && G.phase !== 'title') STG.drawLane(ctx);
-  if (!PLAYER_LATE) drawPlayer(); if (STG_ON && G.phase !== 'title') STG.drawOver(ctx); drawSuperFx();   // 主角和超级跳特效保持原样，不像素化
+  if (!PLAYER_LATE) drawPlayer(); if (STG_ON && G.phase !== 'title') STG.drawOver(ctx); drawSuperFx(); drawReviveFx();   // 主角和超级跳特效保持原样，不像素化
   pixelPass(() => both(nl, drawCourseRope, drawLaneLights));   // 航道边线、旗子、灯泡：像素硬边；边线光晕和灯泡光晕在 pixelPass 里另画成柔和的
   drawGateLabels(true);   // 牌子上的字压在边线上面
   drawBubble(); drawCrosshair(); drawEraFront();
@@ -5820,12 +5825,31 @@ document.getElementById('startOv').addEventListener('click', (e) => { if (G.phas
 document.getElementById('againBtn').onclick = start;
 document.getElementById('retryBtn').onclick = start;
 document.getElementById('contBtn').onclick = () => {
+  if (STG_ON && FUSE) { revive(); return; }
   hide('overOv'); const k0 = STG_ON ? STG.cur.k0 : CHAPTERS[chapterIndex(G.s)].k;
   // this chapter is flown again: what it already added to the card would be counted twice
   G.movesDone = (G.movesDone || []).filter(m => m.kB >= k0); G.gateList = (G.gateList || []).filter(h => h.k >= k0); G.gates = G.gateList.length;
   const ms = HALVINGS.filter(h => h.k >= k0).map(h => `第 ${h.n} 次减半`); G.missedList = (G.missedList || []).filter(n => ms.includes(n)); G.missed = G.missedList.length;
   resetRun(k0, true); if (STG_ON) STG.begin(STG.i, true); G.continued = true; emit('continue'); G.phase = 'play'; G.ready = CONFIG.readyResume; document.getElementById('pauseBtn').hidden = false;
 };
+// fusion (Niq 2026-12-15): no "from this stage" — top up your faith and fly on from the very spot, hearts full, a moment of grace, a burst of gold
+function revive() {
+  hide('overOv'); const ln = lane(G.s); G.pL = ln.mid; G.camL = ln.mid; G.vy = 0; G.spin = 0; G.overT = 0;
+  G.hearts = Math.max(1, STG.slots.length); G.inv = 2.5; G.hitStop = 0; G.flapReq = G.superReq = false; G.continued = true;
+  if (STG.P) { STG.P.y = yOf(G.pL); STG.P.vy = 0; } G.reviveT = 1.4; G.flash = 0.6; G.superFx = 0.7; G.heartPop = 1;
+  const y = yOf(G.pL); for (const c of ['#ffd84a', '#f7931a', '#fff3c4']) burst(PX, y, c, 40, 520); sfx('win'); buzz(40);
+  if (STG.say1) STG.say1(PX, y - 40, _t('信仰充值 · 原地复活'), '#ffd84a');
+  emit('continue'); G.phase = 'play'; G.ready = CONFIG.readyResume; document.getElementById('pauseBtn').hidden = false;
+}
+function drawReviveFx() {   // a pillar of gold light comes down onto the rider, a ring spreads out, ₿ signs float up
+  const f = G.reviveT || 0; if (f <= 0) return; const u = 1 - f / 1.4, x = PX, y = yOf(G.pL), a = Math.min(1, f / 0.5);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const w = 70 * (1 - u * 0.6); const g = ctx.createLinearGradient(x - w, 0, x + w, 0); g.addColorStop(0, 'rgba(247,147,26,0)'); g.addColorStop(0.5, `rgba(255,216,74,${0.55 * a})`); g.addColorStop(1, 'rgba(247,147,26,0)');
+  ctx.fillStyle = g; ctx.fillRect(x - w, 0, w * 2, y + 30);
+  for (let i = 0; i < 2; i++) { const r = 20 + (u + i * 0.3) * 160; ctx.strokeStyle = `rgba(255,216,74,${Math.max(0, 0.8 - u - i * 0.25) * a})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
+  ctx.font = `700 22px ${PIX}`; ctx.textAlign = 'center'; for (let i = 0; i < 6; i++) { const ang = i * 1.05, rr = 40 + u * 70; ctx.fillStyle = `rgba(255,216,74,${a})`; ctx.fillText('₿', x + Math.cos(ang) * rr, y - u * 90 + Math.sin(ang) * rr * 0.5); }
+  ctx.restore();
+}
 document.getElementById('pauseBtn').onclick = togglePause;
 document.getElementById('soundBtn').onclick = () => setMusic(!G.music);
 document.querySelectorAll('#speedSeg button').forEach(b => b.onclick = () => { document.querySelectorAll('#speedSeg button').forEach(x => x.classList.remove('on')); b.classList.add('on'); G.speedMul = +b.dataset.v; });
