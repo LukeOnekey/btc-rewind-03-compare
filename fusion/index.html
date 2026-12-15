@@ -5998,23 +5998,40 @@ if (Q.has('bg')) (() => {
   const row3 = (o, pre) => ['B', 'C', 'S'].map((k, i) => `<div>${['亮度', '对比', '饱和'][i]} ${sl(pre + k, o[k], i === 0 ? 0.4 : 0.4, i === 0 ? 2.2 : 1.8, 0.01)} <b data-v="${pre + k}">${(+o[k]).toFixed(2)}</b></div>`).join('');
   const draw = () => {
     el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:14px">背景调整</b><span id="bgNow" style="color:#9fb2d8"></span></div>
-      <label><input type="checkbox" id="bgOn" ${BGT.on ? 'checked' : ''}> 牛市提亮（关掉对比原样）</label>　<label><input type="checkbox" id="bgFz" ${TUNE_FROZEN ? 'checked' : ''}> 定格</label>　<label><input type="checkbox" id="bgGod" ${CONFIG.infiniteHearts ? 'checked' : ''}> 无敌</label>
+      <label><input type="checkbox" id="bgOn" ${BGT.on ? 'checked' : ''}> 牛市提亮（关掉对比原样）</label>
       <div style="margin:8px 0;padding:8px;background:rgba(255,255,255,.06);border-radius:8px"><b>平时（非牛市）</b>${row3({ B: TUNE.bgB, C: TUNE.bgC, S: TUNE.bgS }, 'base.')}</div>
-      ${BGT.P.map((p, i) => `<div style="margin:8px 0;padding:8px;background:rgba(255,215,120,.08);border-radius:8px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${p.n}</b><button data-go="${i}" style="cursor:pointer">去看</button></div>
+      ${BGT.P.map((p, i) => `<div style="margin:8px 0;padding:8px;background:rgba(255,215,120,.08);border-radius:8px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${p.n}</b><button data-go="${i}" style="cursor:pointer">跳到这段</button></div>
         <div style="color:#9fb2d8">${p.a} → ${p.b}</div>${row3(p, i + '.')}</div>`).join('')}
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button id="bgCopy">复制数值</button><button id="bgRst">恢复默认</button><button id="bgHide">收起</button></div>
-      <div style="color:#8a93ad;margin-top:6px">航道的正片叠底压暗不受影响。数值存在这台电脑的浏览器里，「复制数值」发我就能写进游戏。</div>`;
+      <div style="color:#8a93ad;margin-top:6px">航道的正片叠底压暗不受影响。数值存在这台电脑的浏览器里，「复制数值」发我就能写进游戏。底下的进度条直接拖，看任意日期的背景。</div>`;
   };
   draw(); document.body.appendChild(el);
   ['pointerdown', 'touchstart', 'click', 'keydown', 'wheel'].forEach(e => el.addEventListener(e, ev => ev.stopPropagation()));
   el.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; const [i, f] = k.split('.'), v = +e.target.value;
     if (i === 'base') TUNE['bg' + f] = v; else BGT.P[+i][f] = v; const b = el.querySelector(`[data-v="${k}"]`); if (b) b.textContent = v.toFixed(2); save(); });
-  el.addEventListener('change', (e) => { const t = e.target; if (t.id === 'bgOn') { BGT.on = t.checked; save(); } if (t.id === 'bgFz') TUNE_FROZEN = t.checked; if (t.id === 'bgGod') CONFIG.infiniteHearts = t.checked; });
+  el.addEventListener('change', (e) => { const t = e.target; if (t.id === 'bgOn') { BGT.on = t.checked; save(); } });
   el.addEventListener('click', (e) => { const t = e.target;
-    if (t.dataset.go != null) { const p = BGT.P[+t.dataset.go], m = Date.parse(p.a) + (Date.parse(p.b) - Date.parse(p.a)) * 0.35; DEV.at = kOfMs(m); TUNE_FROZEN = false; draw(); (G.phase === 'play' ? start : startWhenReady)(); }
+    if (t.dataset.go != null) { const p = BGT.P[+t.dataset.go]; seek(Date.parse(p.a) + (Date.parse(p.b) - Date.parse(p.a)) * 0.35, true); }
     if (t.id === 'bgCopy') { const txt = JSON.stringify({ base: { bgB: TUNE.bgB, bgC: TUNE.bgC, bgS: TUNE.bgS }, P: BGT.P }); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { t.textContent = '已复制'; }, () => prompt('复制这段', txt)); }
     if (t.id === 'bgRst') { const d = JSON.parse(BGT.D); Object.assign(TUNE, d.base); BGT.P = d.P; BGT.on = true; save(); draw(); }
     if (t.id === 'bgHide') { el.style.display = 'none'; } });
+  // 底部进度条：只看背景，不玩。游戏逻辑停住（DEV.scrub），拖到哪画面就到哪，松手后把那一关按那天重新摆好
+  const D0 = Date.parse('2009-01-03'), D1 = dayMs(1), DAYS = Math.floor((D1 - D0) / 864e5);
+  const bar = document.createElement('div'); bar.id = 'bgBar';
+  bar.style.cssText = 'position:fixed;left:8px;right:354px;bottom:8px;z-index:99999;background:rgba(12,14,24,.9);color:#e8ecf6;font:13px -apple-system,"PingFang SC",sans-serif;padding:8px 12px;border-radius:10px;display:flex;align-items:center;gap:10px';
+  const bands = BGT.P.map(p => { const a = (Date.parse(p.a) - D0) / (D1 - D0) * 100, b = (Date.parse(p.b) - D0) / (D1 - D0) * 100; return `rgba(255,205,90,.55) ${a.toFixed(2)}%, rgba(255,205,90,.55) ${b.toFixed(2)}%, transparent ${b.toFixed(2)}%`; });
+  bar.innerHTML = `<b id="bgDate" style="min-width:84px">2021-03-01</b><div style="flex:1;position:relative;height:26px"><div style="position:absolute;left:0;right:0;top:9px;height:8px;border-radius:4px;background:linear-gradient(90deg, transparent 0%, ${BGT.P.map((p, i) => bands[i]).join(', ')}), rgba(255,255,255,.15)"></div><input id="bgSeek" type="range" min="0" max="${DAYS}" step="1" style="position:absolute;left:0;right:0;width:100%;top:0;margin:0;height:26px;background:transparent"></div><span style="color:#9fb2d8">黄色 = 牛市</span>`;
+  document.body.appendChild(bar);
+  ['pointerdown', 'touchstart', 'click', 'keydown', 'wheel'].forEach(e => bar.addEventListener(e, ev => ev.stopPropagation()));
+  const sk = $s => document.getElementById($s), iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const peekAt = (ms) => { const k = kOfMs(ms); G.s = k; const ln = lane(k - 0.01); G.V = targetV(k); G.camL = ln.mid; G.pL = ln.mid; G.vy = 0; G.camSlow = null; STG.dlg = null; if (STG.queue) STG.queue.length = 0; G.mv = null; sk('bgDate').textContent = iso(ms); };
+  const settle = (ms) => { DEV.at = kOfMs(ms); DEV.scrub = false; start(); DEV.scrub = true; peekAt(ms); };
+  const seek = (ms, hard) => { sk('bgSeek').value = Math.round((ms - D0) / 864e5); peekAt(ms); if (hard) settle(ms); };
+  sk('bgSeek').addEventListener('input', (e) => { peekAt(D0 + e.target.value * 864e5); });
+  sk('bgSeek').addEventListener('change', (e) => { settle(D0 + e.target.value * 864e5); });
+  ['startOv', 'pauseOv', 'overOv', 'winOv'].forEach(id => { const o = document.getElementById(id); if (o) o.hidden = true; });
+  const boot = () => { if (G.phase === 'play') { DEV.scrub = true; seek(Date.parse('2021-03-01'), true); return; } setTimeout(boot, 200); };
+  DEV.at = kOf('2021-03-01'); startWhenReady(); boot();
   setInterval(() => { const n = document.getElementById('bgNow'); if (!n || G.phase !== 'play') return; const { p, w } = BGT.now(); n.textContent = new Date(dayMs(G.s)).toISOString().slice(0, 10) + (p && w ? ' · ' + p.n + ' ' + Math.round(w * 100) + '%' : ' · 平时'); }, 250);
 })();
 
