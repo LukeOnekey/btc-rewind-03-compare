@@ -4417,13 +4417,13 @@ function v6Frame(i) {   // where the 5320×760 source frame sits on screen for e
 // Each piece falls back to the stand-in drawn in code until its image is in.
 // Finish-scene positions are in FIN/scene px (2400 wide), so the rocket and the hops stay on the painted party at any screen size.
 const POST = { on: false, t: 0, done: false, rider: null, hud: null, noHud: false, cover: false, dy: 0, sh: 0, pan: 0, lift: 0, start: null, p0: 0, rig: null };
-const PT = { fall: 0.38, squash: 0.22, hops: [0.64, 0.56, 0.56, 0.66], stand: 0.12, board: 1.3, cd: 1.2, up: 0.66, space: 1.6, moonIn: 1.8, hold: 3 };
-PT.hopEnd = PT.fall + PT.squash + PT.hops.reduce((a, b) => a + b, 0); PT.launch = PT.hopEnd + PT.board; PT.space0 = PT.launch + PT.cd + PT.up;
+const PT = { fall: 0.38, squash: 0.22, hop: 0.9, stand: 0.12, board: 1.3, cd: 1.2, up: 0.66, space: 1.6, moonIn: 1.8, hold: 3 };
+PT.hopEnd = PT.fall + PT.squash + PT.hop; PT.launch = PT.hopEnd + PT.board; PT.space0 = PT.launch + PT.cd + PT.up;
 PT.moon = PT.space0 + PT.space; PT.win = PT.moon + PT.moonIn + PT.hold;
 const FINP = {
   rx: 1142, rb: 539.4, tb: 547, u: 7.54,                         // rocket centre x, rocket base, gantry/pad base; one block of the stand-in art
-  land: [515, 646], heads: [[777, 588], [894, 556], [1043, 578]],   // feet on the walkway, then on three heads of the party
-  arc: [198, 132, 132], front: [1001, 559, 396],                    // hop heights; the painted strip kept in front of the rocket's foot
+  land: [515, 646], arc: 260,                                       // feet on the walkway; how high the one jump to the hatch is pulled up (Luke 2026-12-16: one jump, not four)
+  front: [1001, 559, 396],                                          // the painted strip kept in front of the rocket's foot
   fw: [[0.06, 704, 187, 198], [0.3, 1251, 130, 226], [0.56, 940, 74, 207], [0.82, 591, 243, 189], [1.06, 1373, 253, 198], [1.3, 1081, 149, 236], [1.54, 808, 102, 217],
     [1.78, 1241, 206, 207], [2.02, 647, 159, 198], [2.26, 1138, 83, 226], [2.5, 911, 225, 207], [2.74, 1354, 140, 217], [2.98, 1024, 121, 217], [3.26, 1307, 178, 207]],   // extra bursts while it hops: start s, x, y, size
 };
@@ -4519,12 +4519,9 @@ function postStart() {
 }
 function postEnd() { POST.done = true; G.cardAt = performance.now(); show('winOv'); }
 function postSkip() { POST.t = Math.max(POST.t, PT.win); postEnd(); }
-function postHop(t) {   // where the hop is at time t: which jump, when it began, from and to (rider centres on screen)
-  const g = pGeo(); if (!g) return null; const half = (MOBILE ? 54 : 52) / 2, at = (q) => { const p = g.P(q[0], q[1]); return [p[0], p[1] - half]; }, L = at(FINP.land);
-  let s0 = PT.fall + PT.squash, i = 0; while (i < 3 && t >= s0 + PT.hops[i]) { s0 += PT.hops[i]; i++; }
-  const a = i === 0 ? L : at(FINP.heads[i - 1]), b = i < 3 ? at(FINP.heads[i]) : g.P(...pHatchXY());
-  const c = i < 3 ? [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - FINP.arc[i] * g.s] : [b[0] - 57 * g.s, b[1] - 113 * g.s];
-  return { g, half, L, i, s0, a, b, c };
+function postHop(t) {   // the one jump from the walkway into the hatch: when it begins, from, to and the curve's pull (rider centres on screen)
+  const g = pGeo(); if (!g) return null; const half = (MOBILE ? 54 : 52) / 2, P = g.P(...FINP.land), L = [P[0], P[1] - half], b = g.P(...pHatchXY());
+  return { g, half, L, s0: PT.fall + PT.squash, a: L, b, c: [b[0] - 0.35 * (b[0] - L[0]), b[1] - FINP.arc * g.s] };
 }
 // sound (Lesley 2026-12-15: reuse the game's own sounds): the ETF loop keeps playing; the gate chime on 3, 2, 1; the win fanfare as it touches down on the moon
 const PCUE = [[PT.launch, 'gate'], [PT.launch + PT.cd / 3, 'gate'], [PT.launch + PT.cd * 2 / 3, 'gate'], [PT.moon + 0.33 * PT.moonIn, 'win']];
@@ -4538,10 +4535,10 @@ function postTick(dt) {
   if (t < PT.hopEnd) { const H = postHop(t);
     if (H) { if (t < PT.fall) { const v = t / PT.fall, S = POST.start; POST.rider = pose(pBez(S, [S[0] + 48, S[1] - 24], H.L, v * v * 0.6 + v * 0.4), 'fall', fr); }
       else if (t < PT.fall + PT.squash) POST.rider = pose(H.L, 'jet-compress', 5);
-      else { const w = pClamp((t - H.s0) / PT.hops[H.i]), cr = PT.stand / PT.hops[H.i];
+      else { const w = pClamp((t - H.s0) / PT.hop), cr = PT.stand / PT.hop;
         if (w < cr) POST.rider = pose(H.a, 'jet-compress', 5);
-        else { const v = (w - cr) / (1 - cr), sc = H.i === 3 && v > 0.75 ? 1 - (v - 0.75) / 0.25 * 0.7 : 1;
-          if (sc > 0.32) POST.rider = pose(pBez(H.a, H.c, H.b, v), v < 0.5 ? 'rise' : 'fall', fr, sc, H.i === 3 ? Math.min(1, sc * 1.4) : 1); } } } }
+        else { const v = (w - cr) / (1 - cr), sc = v > 0.75 ? 1 - (v - 0.75) / 0.25 * 0.7 : 1;   // shrinks into the hatch
+          if (sc > 0.32) POST.rider = pose(pBez(H.a, H.c, H.b, v), v < 0.62 ? 'rise' : 'fall', fr, sc, Math.min(1, sc * 1.4)); } } } }
   if (t >= PT.launch && t < PT.space0) { const u = launchU(t);
     POST.lift = u < 0.45 ? 0 : 1.5 * VH * ((u - 0.45) / 0.55) ** 2; POST.dy = 0.62 * POST.lift; POST.sh = u > 0.4 && u < 0.62 ? Math.round((hash(t * 997) - 0.5) * 7) : 0;
     if (u >= 0.45) POST.hud = { date: pYM(2027 + Math.min(3, Math.floor(4 * (u - 0.45) / 0.55)), t), price: pPrice(t) }; }
@@ -4571,8 +4568,7 @@ function postFinish(F, s, sx, sc) {
   if (t < PT.hopEnd) { const H = postHop(t); if (H) { const foot = (p) => p[1] + H.half - 2;
     if (t >= PT.fall && t < PT.fall + PT.squash) { const z = (t - PT.fall) / PT.squash; for (const d of [-1, 1]) pPuff(H.L[0] + d * (20 + 26 * z) * q, foot(H.L), (7 + 10 * z) * q, 0.9 * (1 - z * 0.5), d + 1); }
     else if (t >= PT.fall + PT.squash) { const since = t - H.s0;
-      if (H.i > 0 && since < 0.22) { const z = since / 0.22; pSparks(H.a[0], H.a[1] - (60 + 24 * z) * q, 8, (22 + 26 * z) * q, H.i * 13, Math.max(3, 7 * q)); for (const d of [-1, 1]) pPuff(H.a[0] + d * (16 + 18 * z) * q, foot(H.a), (6 + 7 * z) * q, 0.85 * (1 - z), H.i + d + 1); }
-      if (H.i === 0 && since < 0.16) { const z = since / 0.16; for (const d of [-1, 1]) pPuff(H.L[0] + d * (46 + 14 * z) * q, foot(H.L), (17 - 6 * z) * q, 0.45 * (1 - z), d + 2); } } } }
+      if (since < 0.16) { const z = since / 0.16; for (const d of [-1, 1]) pPuff(H.L[0] + d * (46 + 14 * z) * q, foot(H.L), (17 - 6 * z) * q, 0.45 * (1 - z), d + 2); } } } }
   if (t >= PT.hopEnd + 0.3 && t < PT.hopEnd + 0.5) { const z = (t - PT.hopEnd - 0.3) / 0.2, H = pRk(cx, rb, b).hatch; for (const d of [-1, 1]) pPuff(H[0] + d * (14 + 26 * z) * q, H[1] + 18 * q, (7 + 9 * z) * q, 0.85 * (1 - z), d + 2); }
   if (!POST.lift) pSmoke(POST.rig, t);
 }
