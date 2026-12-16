@@ -5656,28 +5656,30 @@ function drawMoves() {
 // fusion: rises get a number in the same pill as the price tags. While climbing it rides above the player; once past the top it stays pinned on the top candle and scrolls away with the map
 function risePeak(m) { if (m.kP == null) { const A = Date.parse(m.a + 'T00:00:00Z'), B = Date.parse(m.b + 'T00:00:00Z'); let t0 = A; for (let t = A; t <= B; t += DAY) if (dailyClose(t) === m.ext) { t0 = t; break; } m.kP = kOfMs(t0); } return m.kP; }
 // a price-tag pill at (x, y = where its pole points); goes above that point, or below it when the HUD / NPC box / screen top is in the way
-function riseTag(x, y, lines, a) {
+function riseTag(x, y, lines, a, dn) {   // dn (Niq 2026-12-16): a crash, red, hanging below its point
+  const red = !!dn;
   const h = MOBILE ? 38 : 46, f1 = `${MOBILE ? 26 : 32}px ${PIX}`, f2 = `${MOBILE ? 15 : 18}px ${PIX}`;
   ctx.font = f1; let w = ctx.measureText(lines[0]).width; if (lines[1]) { ctx.font = f2; w = Math.max(w, ctx.measureText(lines[1]).width); } w += 28;
   const H = lines[1] ? h + (MOBILE ? 18 : 22) : h;;
-  let top = y - 26 - H, pole = [top + H, y - top - H - 6];
+  if (dn && y + 26 + H > CH_BOT - (STG_ON && STG.dlg ? 90 : 12)) dn = false;   // a crash tag that would sink under the NPC box / bottom bar goes above its point instead
+  let top = dn ? y + 26 : y - 26 - H, pole = dn ? [y + 6, top - y - 6] : [top + H, y - top - H - 6];
   ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(18,20,34,0.85)'; ctx.fillRect(x - 1, pole[0], 2, pole[1]);
-  roundRect(x - w / 2, top, w, H, h / 2, 'rgba(18,20,34,0.85)', 'rgba(75,227,154,0.85)');
-  ctx.font = f1; ctx.fillStyle = '#4be39a'; ctx.fillText(lines[0], x, top + h / 2 + 1);
+  roundRect(x - w / 2, top, w, H, h / 2, 'rgba(18,20,34,0.85)', red ? 'rgba(255,90,100,0.9)' : 'rgba(75,227,154,0.85)');
+  ctx.font = f1; ctx.fillStyle = red ? '#ff5a64' : '#4be39a'; ctx.fillText(lines[0], x, top + h / 2 + 1);
   if (lines[1]) { ctx.font = f2; ctx.fillStyle = '#ffd27a'; ctx.fillText(lines[1], x, top + h - 2 + (MOBILE ? 7 : 9)); }
 }
 function drawRise() {
   if (G.phase !== 'play' && G.phase !== 'over') return;
   ctx.save();
   for (const m of MOVES) {   // passed the top: the whole rise, pinned on the top candle
-    if (!m.up) continue; const kP = risePeak(m); if (G.s > kP) continue;
+    if (!m.up && !FUSE) continue; const kP = risePeak(m); if (G.s > kP) continue;   // fusion: crashes too, pinned under the bottom candle (Niq 2026-12-16)
     const x = xOf(kP); if (x < -200 || x > VW + 200) continue;
     const a = clamp(Math.min(x - 20, VW - 20 - x) / 60, 0, 1); if (a <= 0) continue;
-    riseTag(x, yOf(Math.log10(m.ext)), ['▲ ' + fmtMove(m, m.extR / m.refR - 1), fmtPx(m.refR) + ' → ' + fmtPx(m.extR)], a);
+    riseTag(x, yOf(Math.log10(m.ext)), [(m.up ? '▲ ' : '▼ ') + fmtMove(m, m.extR / m.refR - 1), fmtPx(m.refR) + ' → ' + fmtPx(m.extR)], a, !m.up);
   }
-  const L = G.mv && G.mv.m.up ? G.mv : null;   // still climbing: a live tag riding on the player
-  if (L && G.s > risePeak(L.m)) riseTag(PX, yOf(G.pL) - 18, ['▲ ' + fmtMove(L.m, Math.max(0, L.p))], Math.min(1, L.t / 0.25));
+  const L = G.mv && (G.mv.m.up || FUSE) ? G.mv : null;   // still climbing (or, in fusion, still falling): a live tag riding on the player
+  if (L && G.s > risePeak(L.m)) { const up = L.m.up, rx = !up && STG_ON && STG.P ? STG.P.x : PX, ry = !up && STG_ON && STG.P ? STG.P.y : yOf(G.pL); riseTag(rx, up ? ry - 18 : ry + 18, [(up ? '▲ ' : '▼ ') + fmtMove(L.m, up ? Math.max(0, L.p) : Math.min(0, L.p))], Math.min(1, L.t / 0.25), !up); }
   ctx.restore();
 }
 function woodPanel(x, y, w, h, r = 8) {
