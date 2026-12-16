@@ -3163,7 +3163,7 @@ function win() {
   // 用过「从本章继续」的也算通关（活动规则，2026-12-14 Niq 改定）：一样发 win，只有「一趟飞完」这句不说
   document.getElementById('winKicker').textContent = _t(G.continued ? '比特币的 17 年，飞完了。' : '比特币的 17 年，一趟飞完。');
   showWin(); emit('win');
-  if (Q.has('nolaunch') || !V6.im['FIN/scene']) setTimeout(() => { G.cardAt = performance.now(); show('winOv'); }, 1600); else postStart();   // the win page opens after the moon landing (or a tap)
+  if (Q.has('nolaunch') || !V6.meta) setTimeout(() => { G.cardAt = performance.now(); show('winOv'); }, 1600); else postStart();   // the win page opens after the moon landing (or a tap)
 }
 const statsHTML = () => { const b = loadBest(), best = Math.max(G.score, (b && b.score) || 0), d = G.phase === 'won' ? fmtDate(LAST_DAY) : dateAt(G.s); return `<div class="stat"><b>${d}</b><span>${_t('抵达时间')}</span></div><div class="stat"><b>${G.score}</b><span>${_t('本局得分')}</span></div><div class="stat"><b>${best}</b><span>${_t('个人最佳')}</span></div>`; };   // the three fields the copy deck (V5 §6) asks for
 const show = (id) => document.getElementById(id).hidden = false;
@@ -3462,6 +3462,7 @@ const C = () => CONFIG;
 
 // ================= render =================
 function render() {
+  if (POST.on && POST.cover) { postCover(); return; }
   if (PCTX) {                            // world pass into the low-res canvas, then up-scale with hard pixels
     TXT.length = 0; PXF = null; PXFULL = false;
     if (window.PXWORLD && goxW() > 0.01) {
@@ -3476,7 +3477,7 @@ function render() {
     PLAYER_LATE = true; renderWorld(); PLAYER_LATE = false;
     posterize(PCTX, pcv.width, pcv.height, PXFULL);   // over the px world the game layer is a sprite layer: hard alpha
     ctx = PCTX2;                         // the rider on its own finer pixel layer, over the world
-    PCTX2.setTransform(1 / PS2, 0, 0, 1 / PS2, 0, 0); PCTX2.clearRect(0, 0, VW, VH); PCTX2.translate(SHK[0], SHK[1]); drawPlayer();
+    PCTX2.setTransform(1 / PS2, 0, 0, 1 / PS2, 0, 0); PCTX2.clearRect(0, 0, VW, VH); PCTX2.translate(SHK[0] - (POST.on ? POST.pan : 0), SHK[1]); drawPlayer();
     posterize(PCTX2, pcv2.width, pcv2.height, true);
     ctx = MAIN;
     MAIN.save(); MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.imageSmoothingEnabled = false;
@@ -3630,15 +3631,14 @@ function pxSoft(draw) {   // 像素风：精细的障碍、怪物图按同一个
   keep.save(); keep.setTransform(1, 0, 0, 1, 0, 0); keep.imageSmoothingEnabled = false; keep.drawImage(PXS_CV, 0, 0, w, h, 0, 0, w * k, h * k); keep.restore();
 }
 function renderWorld() {
-  if (POST.on && POST.cover) { postCover(); return; }
   ctx.save();
   SHK = G.shake > 0 && CONFIG.uiShake ? [Math.round(rand(-5, 5) * G.shake), Math.round(rand(-5, 5) * G.shake)] : [0, 0];   // whole pixels, so the scene's columns stay seamless
   if (STG_ON && STG.quake > 0 && G.phase === 'play') { const q = 14 * STG.quake; SHK = [Math.round(rand(-q, q) * 0.6), Math.round(rand(-q, q))]; }   // only at the peaks of the ride: lift-off, the summit, the bottom of a crash. A hit stays still, as Niq set it
   else if (FUSE && G.phase === 'play' && (G.rushF || 0) < -0.05 && G.vy > 0) { const q = 3.2 * -G.rushF * clamp(G.vy / (CONFIG.vyDown * PHYS), 0, 1.3); SHK = [Math.round(rand(-q, q) * 0.5), Math.round(rand(-q, q))]; }   // fusion: diving through a crash shakes a little, harder the faster you drop
   ctx.translate(SHK[0], SHK[1]);
-  if (POST.on && (POST.dy > 0 || POST.pan)) { if (POST.dy > 0) postSky(); ctx.translate(POST.sh - POST.pan, POST.dy); if (POST.dy > 0) { ctx.beginPath(); ctx.rect(POST.pan - 40, 0, VW + 80, VH + 40); ctx.clip(); } }   // the after-finish camera: slide to the rocket; on lift-off only the screenful sinks, above it is open sky
+  if (POST.on) { pShake(POST.t); ctx.translate(-POST.pan, 0); }
   tuneLayer('bg', () => { if (PXFULL || sceneCovers()) {} else if (LIGHT) { drawSkyDay(); drawSceneryDay(); } else { drawSky(); drawNightEra(); ctx.save(); ctx.translate(0, (G.altPx || 0) * 0.6); drawScenery(); ctx.restore(); drawCloudSea(G.altPx || 0); }
-  if (POST.on && POST.pan) { ctx.save(); ctx.translate(POST.pan, 0); drawEraBack(); ctx.restore(); } else drawEraBack(); if (POST.on) postWorldTop(VH * 0.3); drawFinish(); });   // the far city stays put while the camera slides to the rocket   // (V13 haze veil tried and dropped: the team preferred a plain cross-fade of the two scenes)
+  if (POST.on && POST.pan) { ctx.save(); ctx.translate(POST.pan, 0); drawEraBack(); ctx.restore(); } else drawEraBack(); drawFinish(); });   // the far city stays put while the camera slides to the rocket   // (V13 haze veil tried and dropped: the team preferred a plain cross-fade of the two scenes)
   drawGrid(); drawSigns(); drawVolume();
   const nl = LIGHT ? clamp((nightLaneW() - 0.2) / 0.6, 0, 1) : 1;   // night eras (03 rain, 06 snow) keep the lit course in both themes; the two course styles cross-fade instead of popping
   const both = (a, day, night) => { if (a < 0.99) { ctx.save(); ctx.globalAlpha = 1 - a; day(); ctx.restore(); } if (a > 0.01) { ctx.save(); ctx.globalAlpha = a; night(); ctx.restore(); } };
@@ -3656,7 +3656,6 @@ function renderWorld() {
   pixelPass(() => both(nl, drawCourseRope, drawLaneLights));   // 航道边线、旗子、灯泡：像素硬边；边线光晕和灯泡光晕在 pixelPass 里另画成柔和的
   drawGateLabels(true);   // 牌子上的字压在边线上面
   drawBubble(); drawCrosshair(); drawEraFront();
-  if (POST.on) postWorldTop();
   ctx.restore();
   drawSnow(); if (!LIGHT && !PXFULL) drawVignette();
   drawMoves();   // after the night vignette, so the red/green edge glow is not swallowed by it
@@ -4386,7 +4385,7 @@ function bmOf(im) {   // what to hand to drawImage: the ready bitmap, else the i
     const early = chapterIndex(G.s) === 0; if (early) await art(sheets(...E[0]));   // 网慢、已经飞过序章了：动画不插队，先保证下一章的画面
     while (left.size) await nextCh();
     await art(['FIN/scene', 'FIN/fireworks', 'FIN/cheer', ...['rocket', 'rocket-open', 'gantry', 'flame-1', 'flame-2', 'flame-3', 'flame-4', 'puff-1', 'puff-2', 'puff-3', 'puff-4',
-      'space-bg', 'moon-sky', 'moon-ground', 'earth', 'flag', 'flag-2', 'coin'].map(n => `FIN/${n}.png`)]);   // V20 finish scene; the ending art by Codex (2026-12-16), kept as the PNGs it delivered
+      'space-bg', 'moon-sky', 'moon-ground', 'earth', 'flag', 'flag-2', 'coin', 'flight-scenes', 'flight-sprites', 'victory'].map(n => `FIN/${n}.png`)]);   // V20 finish scene; the ending art by Codex (2026-12-16), kept as the PNGs it delivered
     for (const [ch, c] of early ? E.slice(1) : [...E.slice(1), E[0]]) await art(sheets(ch, c)); };
   for (const [k, u] of Object.entries(inl)) load(k, u);
   if (window.V6_SRC && window.V6_BASE) go();
@@ -4416,10 +4415,13 @@ function v6Frame(i) {   // where the 5320×760 source frame sits on screen for e
 // The ending art is Codex's (FIN/*.png, 2026-12-16): rocket, gantry, flames, puffs, coin, space and moon skies, moon ground, Earth, flag.
 // Each piece falls back to the stand-in drawn in code until its image is in.
 // Finish-scene positions are in FIN/scene px (2400 wide), so the rocket and the hops stay on the painted party at any screen size.
-const POST = { on: false, t: 0, done: false, rider: null, hud: null, noHud: false, cover: false, dy: 0, sh: 0, pan: 0, lift: 0, start: null, p0: 0, rig: null };
-const PT = { fall: 0.38, squash: 0.22, hop: 0.9, stand: 0.12, board: 1.3, cd: 1.2, up: 0.66, space: 1.6, moonIn: 1.8, hold: 3 };
-PT.hopEnd = PT.fall + PT.squash + PT.hop; PT.launch = PT.hopEnd + PT.board; PT.space0 = PT.launch + PT.cd + PT.up;
-PT.moon = PT.space0 + PT.space; PT.win = PT.moon + PT.moonIn + PT.hold;
+const POST = { on: false, t: 0, done: false, rider: null, hud: null, cover: false, pan: 0, start: null, p0: 0 };
+const PT = { fall: 0.38, squash: 0.22, hop: 0.9, stand: 0.12, board: 1.3, cd: 1.2,
+  fire: 3.78, fly: 4.32, exit: 5.38, space0: 5.42, moon: 7.1, touch: 8.25, out: 8.49, plant: 9.16, win: 11.95 };
+PT.hopEnd = PT.fall + PT.squash + PT.hop;
+PT.launch = PT.hopEnd + PT.board;
+PT.space = PT.moon - PT.space0;
+PT.moonIn = 2.75;
 const FINP = {
   rx: 1142, rb: 539.4, tb: 547, u: 7.54,                         // rocket centre x, rocket base, gantry/pad base; one block of the stand-in art
   land: [515, 646], arc: 260,                                       // feet on the walkway; how high the one jump to the hatch is pulled up (Luke 2026-12-16: one jump, not four)
@@ -4459,6 +4461,13 @@ function pPuff(x, y, r, a = 0.95, n = 0) {   // n picks one of the four puff ima
 }
 function pSparks(x, y, n, r, seed, sz) { for (let i = 0; i < n; i++) { const a = hash(seed + i) * 6.28, d = r * (0.6 + 0.6 * hash(seed + i * 3)); ctx.fillStyle = i % 2 ? '#fff3c4' : PC.gold; ctx.fillRect(x + Math.cos(a) * d - sz / 2, y + Math.sin(a) * d - sz / 2, sz, sz); } }
 function pCoin(x, y, r, squash = 1, rot = -0.2) {
+  if (fa('flight-sprites')) {
+    // Reuse the gold medallion painted on the hull.
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, squash);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(fa('flight-sprites'), 241, 355, 66, 66, -r, -r, r * 2, r * 2);
+    ctx.restore(); return;
+  }
   const im = fa('coin'); if (im) { const s = r * 128 / 57; ctx.save(); ctx.translate(x, y); ctx.scale(1, squash); ctx.imageSmoothingEnabled = s < 64; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, -s * 31 / 64, -s * 31 / 64, s, s); ctx.restore(); return; }   // the disc spans px 3-59
   ctx.save(); ctx.translate(x, y); ctx.scale(1, squash);
   ctx.fillStyle = '#c96f0c'; ctx.beginPath(); ctx.arc(0, r * 0.08, r, 0, 7); ctx.fill();
@@ -4480,16 +4489,34 @@ function pFace(fx, fy, r, light, dy) {   // the porthole: the cabin light comes 
 // Rocket anchors in rocket.png px (200×440, 1 px = 1 FIN/scene px): body centre x, fin tips (they stand on the pad, one block below the
 // rocket base), porthole glass (x, y, r), hatch, nozzle (x, y, flame width). The stand-in sprite is mapped onto the same frame (one block =
 // FINP.u px), so the hops, the face and the flame follow whichever rocket is drawn. Both images must be in before the art is used.
-const RKA = { art: { cx: 99, foot: 440, port: [100, 181.5, 17], hatch: [107.5, 256], noz: [99, 402, 40] },
+const RKA = { flight: { cx: 99, foot: 440, port: [99, 212, 27], hatch: [99, 298], noz: [99, 431, 62] },
+              art: { cx: 99, foot: 440, port: [100, 181.5, 17], hatch: [107.5, 256], noz: [99, 402, 40] },
               ph: { cx: 99, foot: 440, port: [99, 213.8, 24.1], hatch: [99, 306], noz: [99, 447.5, 60.3] } };
 const rkIm = (open) => fa(open ? 'rocket-open' : 'rocket');
 function pRk(cx, base, b) {   // the anchors on screen for a rocket with its centre at cx, its base at y = base and block size b
-  const A = rkIm(0) && rkIm(1) ? RKA.art : RKA.ph, k = b / FINP.u, P = (x, y) => [cx + (x - A.cx) * k, base + b - (A.foot - y) * k];
+  const A = fa('flight-sprites') ? RKA.flight : rkIm(0) && rkIm(1) ? RKA.art : RKA.ph, k = b / FINP.u, P = (x, y) => [cx + (x - A.cx) * k, base + b - (A.foot - y) * k];
   return { A, k, P, port: [...P(A.port[0], A.port[1]), A.port[2] * k], hatch: P(A.hatch[0], A.hatch[1]), noz: [...P(A.noz[0], A.noz[1]), A.noz[2] * k] };
 }
 const pHatchXY = () => { const R = pRk(FINP.rx, FINP.rb, FINP.u); return R.hatch; };   // the hatch in FIN/scene px, where the last hop ends
 function pRocketDraw(cx, base, b, open, fl) {   // the flame goes first, so the fins cover its root
   const R = pRk(cx, base, b); ctx.save();
+  if (R.A === RKA.flight) {
+    const [x, y] = R.P(9, 77);
+    if (fl > 0) pPlume(R.noz[0], R.noz[1], R.noz[2], fl * b);
+    pArt('ship', x, y, 180 * R.k, 363 * R.k);
+    if (open) {
+      const [hx, hy] = R.hatch;
+      ctx.translate(hx, hy); ctx.scale(R.k, R.k);
+      pBlock(ctx, -17, -27, 34, 54, '#241a31');
+      pBlock(ctx, -15, -25, 30, 5, '#fbb649');
+      pBlock(ctx, -12, -20, 24, 4, '#ab5430');
+      pBlock(ctx, -16, 22, 32, 4, '#965526');
+      pBlock(ctx, 17, -25, 8, 50, '#874322');
+      pBlock(ctx, 19, -23, 4, 46, '#ffe1a2');
+    }
+    ctx.restore();
+    return R;
+  }
   if (fl > 0) { const fi = fa(`flame-${1 + Math.floor(POST.t * 16) % 4}`);
     if (fi && R.A === RKA.art) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fi, 0, 24, 100, 236, R.noz[0] - 50 * R.k, R.noz[1] - 3 * R.k, 100 * R.k, fl * b); }   // without its own nozzle cap (rows 0-23), stretched to the flame's length
     else { const f = pFlame(Math.round(fl / 2) * 2), fb = R.noz[2] / 8; ctx.imageSmoothingEnabled = false; ctx.drawImage(f, R.noz[0] - 5 * fb, R.noz[1], 10 * fb, f.height * b); } }
@@ -4504,17 +4531,13 @@ function pShip(cx, base, b, opts) {
   return R;
 }
 
-const launchU = (t) => { const c = t - PT.launch; return c < PT.cd ? 0.45 * Math.max(0, c) / PT.cd : 0.45 + 0.55 * pClamp((c - PT.cd) / PT.up); };
 // the price follows the year on screen, the same % growth every year: the last real close at lift-off, $1,000,000 as the moon text settles
-const pYear = (t) => t < PT.space0 ? 2027 + 4 * pClamp((launchU(t) - 0.45) / 0.55) : t < PT.moon ? lerp(2031, 2077, pStep((t - PT.space0) / PT.space)) : 2077 + pClamp((t - PT.moon) / (PT.moonIn * 0.8));
+const pYear = (t) => t < PT.space0 ? 2027 + 4 * pClamp((t - PT.launch - PT.cd) / (PT.space0 - PT.launch - PT.cd)) : t < PT.moon ? lerp(2031, 2077, pStep((t - PT.space0) / PT.space)) : 2077 + pClamp((t - PT.moon) / (PT.moonIn * 0.8));
 const pPrice = (t) => 'BTC ' + fmtPrice(POST.p0 * Math.pow(1e6 / POST.p0, pClamp((pYear(t) - 2027) / 51)));
 const pYM = (y, t) => `${y}.${p2(1 + Math.floor(t * 1000 / 45) % 12)}`;   // a month counter spinning while the year climbs
-function pGeo() { const sc = V6.im['FIN/scene']; if (!sc || !V6.meta) return null; const F = v6Frame(CHAPTERS.length - 1), s = F.s, sx = Math.round(xOf(0) - 440 * s); return { s, sx, top: F.top, P: (X, Y) => [sx + X * s, F.top + Y * s] }; }
-// the screen-space layout of the full-screen scenes (space, moon): a 1600×900 stage, fitted to landscape, bottom-anchored and centred on cx on a phone
-function pStage(cx = 800, mid = false) { const port = VH > VW, K = port ? VW / (mid ? 700 : 1000) : Math.min(VW / 1600, VH / 900); return { K, port, X: (x) => VW / 2 + (x - (port ? cx : 800)) * K, Y: (y) => port && mid ? VH * 0.52 + (y - 450) * K : VH - (900 - y) * K }; }
-
+function pGeo() { if (!V6.meta) return null; const F = v6Frame(CHAPTERS.length - 1), s = F.s, sx = Math.round(xOf(0) - 440 * s); return { s, sx, top: F.top, P: (X, Y) => [sx + X * s, F.top + Y * s] }; }
 function postStart() {
-  POST.on = true; POST.t = 0; POST.done = false; POST.start = [PX, yOf(G.pL)]; POST.p0 = realClose(LAST_DAY) || 47253; POST.rider = null; POST.lift = 0;
+  POST.on = true; POST.t = 0; POST.done = false; POST.start = [PX, yOf(G.pL)]; POST.p0 = realClose(LAST_DAY) || 47253; POST.rider = null; POST.hy = null;
   if (V6.im['G01/rise']) riderSheet(V6.im['G01/rise']);
 }
 function postEnd() { POST.done = true; G.cardAt = performance.now(); show('winOv'); }
@@ -4524,13 +4547,13 @@ function postHop(t) {   // the one jump from the walkway into the hatch: when it
   return { g, half, L, s0: PT.fall + PT.squash, a: L, b, c: [b[0] - 0.35 * (b[0] - L[0]), b[1] - FINP.arc * g.s] };
 }
 // sound (Lesley 2026-12-15: reuse the game's own sounds): the ETF loop keeps playing; the gate chime on 3, 2, 1; the win fanfare as it touches down on the moon
-const PCUE = [[PT.launch, 'gate'], [PT.launch + PT.cd / 3, 'gate'], [PT.launch + PT.cd * 2 / 3, 'gate'], [PT.moon + 0.33 * PT.moonIn, 'win']];
+const PCUE = [[PT.launch, 'gate'], [PT.launch + PT.cd / 3, 'gate'], [PT.launch + PT.cd * 2 / 3, 'gate'], [PT.fire, 'puff'], [PT.exit, 'shield'], [PT.touch, 'win'], [PT.plant + 0.46, 'coin']];
 function postTick(dt) {
   const was = POST.t; POST.t += dt; const t = POST.t;
-  POST.rider = null; POST.hud = null; POST.noHud = false; POST.cover = false; POST.dy = POST.sh = POST.lift = POST.pan = 0;   // inside the rocket there is no rider, only the face in the porthole
+  POST.rider = null; POST.hud = null; POST.cover = false; POST.pan = 0;   // inside the rocket there is no rider, only the face in the porthole
   if (!POST.done) for (const [at, k] of PCUE) if (was < at && t >= at) sfx(k);   // skipping jumps the clock past them without playing
   { const g = pGeo(); if (g) { const rx = g.P(FINP.rx, 0)[0], b = FINP.u * g.s, end = rx + 31 * b + 6 > VW ? rx - VW * 0.56 : 0;   // narrow screens: the camera slides right with the hops until the rocket sits at 56%
-    POST.pan = Math.max(0, end) * pStep(t / (PT.hopEnd - 0.25)); } }
+    POST.pan = Math.max(0, end) * pStep((t - PT.fall - PT.squash) / PT.hop); } }
   const pose = (p, act, f, sc = 1, a = 1) => ({ x: p[0], y: p[1], act, f, sc, a, rot: 0, head: 0, dy: 0 }), fr = Math.floor(t * 25) % 12;
   if (t < PT.hopEnd) { const H = postHop(t);
     if (H) { if (t < PT.fall) { const v = t / PT.fall, S = POST.start; POST.rider = pose(pBez(S, [S[0] + 48, S[1] - 24], H.L, v * v * 0.6 + v * 0.4), 'fall', fr); }
@@ -4539,28 +4562,36 @@ function postTick(dt) {
         if (w < cr) POST.rider = pose(H.a, 'jet-compress', 5);
         else { const v = (w - cr) / (1 - cr), sc = v > 0.75 ? 1 - (v - 0.75) / 0.25 * 0.7 : 1;   // shrinks into the hatch
           if (sc > 0.32) POST.rider = pose(pBez(H.a, H.c, H.b, v), v < 0.62 ? 'rise' : 'fall', fr, sc, Math.min(1, sc * 1.4)); } } } }
-  if (t >= PT.launch && t < PT.space0) { const u = launchU(t);
-    POST.lift = u < 0.45 ? 0 : 1.5 * VH * ((u - 0.45) / 0.55) ** 2; POST.dy = 0.62 * POST.lift; POST.sh = u > 0.4 && u < 0.62 ? Math.round((hash(t * 997) - 0.5) * 7) : 0;
-    if (u >= 0.45) POST.hud = { date: pYM(2027 + Math.min(3, Math.floor(4 * (u - 0.45) / 0.55)), t), price: pPrice(t) }; }
-  if (t >= PT.space0 && t < PT.moon) { POST.cover = true; POST.hud = { date: pYM(Math.floor(lerp(2031, 2077, pStep((t - PT.space0) / PT.space))), t), price: pPrice(t) }; }
-  if (t >= PT.moon) { POST.cover = true; POST.noHud = true;
-    const S = pStage(940), u = pClamp((t - PT.moon) / PT.moonIn), z = pClamp((u - 0.44) / 0.2), k = S.K / 0.8;   // the rider steps out of the hatch onto the moon
-    if (u > 0.44) { const d = pClamp(u / 0.33), base = lerp(250, 780, pEase(d)), hatch = pRk(1240, base, 7).hatch, p = pBez(hatch, [1080, 520], [920, 662], z), h = lerp(60, 150, pEase(z)) / 104;
-      POST.rider = pose([S.X(p[0]), S.Y(p[1] + (z >= 1 ? 4 * Math.sin(t * 1000 / 160) : 0))], 'rise', z < 1 ? 6 : 0, h * k); } }
+  if (POST.rider) POST.pan = clamp(POST.pan, POST.rider.x - VW + 36, POST.rider.x - 36);
+  POST.cover = t >= PT.fly;
+  if (t >= PT.launch + PT.cd && t < PT.fly) {
+    POST.hud = { date: pYM(Math.floor(pYear(t)), t), price: pPrice(t) };
+  }
+  if (t >= PT.out) {
+    const L = pLanding(), z = pClamp((t - PT.out) / (PT.plant - PT.out));
+    const hatch = pRk(L.ship, L.floor - L.height / 48, L.height / 48).hatch;
+    const h = L.heroHeight, elapsed = Math.max(0, t - PT.plant);
+    const bounce = Math.exp(-elapsed * 9) * Math.sin(elapsed * 26);
+    const position = pBez(hatch, [L.hero + 0.13 * VW, L.floor - L.height * 0.99], [L.hero, L.floor - h / 2], z);
+    position[1] += 0.08 * h * bounce + Math.sin(elapsed * 4) * L.k * 2;
+    const size = h * (0.31 + 0.69 * pEase(z)) * (1 - 0.16 * bounce);
+    const act = z < 0.45 ? 'rise' : z < 1 ? 'fall' : elapsed < 0.14 ? 'jet-compress' : 'rise';
+    POST.rider = pose(position, act, z < 1 ? fr : 0, size / (MOBILE ? 54 : 52));
+    POST.rider.rot = 0.18 * Math.sin(z * Math.PI);
+  }
   if (t >= PT.win && !POST.done) postEnd();
 }
 
 // in the finish scene (world layer, right after the painting): gantry, rocket, the party in front of its foot, then the effects
 function postFinish(F, s, sx, sc) {
   const P = (X, Y) => [sx + X * s, F.top + Y * s], b = FINP.u * s, t = POST.on ? POST.t : -1, q = s / 1.06;   // q: storyboard px -> screen px at this scene scale
-  const [cx, tb] = P(FINP.rx, FINP.tb), rb = F.top + FINP.rb * s - POST.lift;
-  POST.rig = { cx, rb, b, q, yb: F.top + FINP.front[1] * s };   // once it lifts off, the rocket and its smoke are drawn over the sinking world (postOver), so the world's edge cannot cut them
+  const [cx, tb] = P(FINP.rx, FINP.tb), rb = F.top + FINP.rb * s - 44 * s * pStep((t - PT.fire) / 0.5);
   { const gi = fa('gantry'), k = b / FINP.u; ctx.save();   // gantry.png: the rocket's centre line at x 150, its feet on the pad top at y 438
     if (gi) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(gi, cx - 150 * k, tb - 438 * k, 380 * k, 480 * k); }
     else { ctx.imageSmoothingEnabled = false; ctx.drawImage(pTower(), cx - 20 * b, tb - 60 * b, 50 * b, 64 * b); }
     ctx.restore(); }
-  if (!POST.lift) pRig(cx, rb, b, t);
-  { const [fx, fy, fw] = FINP.front; ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  pRig(cx, rb, b, t);
+  if (sc) { const [fx, fy, fw] = FINP.front; ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bmOf(sc), fx, fy, fw, sc.height - fy, sx + fx * s, F.top + fy * s, fw * s, (sc.height - fy) * s); ctx.restore(); }
   if (!POST.on) return;
   const fw = V6.im['FIN/fireworks'];
@@ -4570,40 +4601,153 @@ function postFinish(F, s, sx, sc) {
     else if (t >= PT.fall + PT.squash) { const since = t - H.s0;
       if (since < 0.16) { const z = since / 0.16; for (const d of [-1, 1]) pPuff(H.L[0] + d * (46 + 14 * z) * q, foot(H.L), (17 - 6 * z) * q, 0.45 * (1 - z), d + 2); } } } }
   if (t >= PT.hopEnd + 0.3 && t < PT.hopEnd + 0.5) { const z = (t - PT.hopEnd - 0.3) / 0.2, H = pRk(cx, rb, b).hatch; for (const d of [-1, 1]) pPuff(H[0] + d * (14 + 26 * z) * q, H[1] + 18 * q, (7 + 9 * z) * q, 0.85 * (1 - z), d + 2); }
-  if (!POST.lift) pSmoke(POST.rig, t);
+  if (t > PT.fire) {
+    const z = pClamp((t - PT.fire) / 0.55);
+    for (let i = 0; i < 8; i++) {
+      const x = cx + (i % 2 ? 1 : -1) * (20 + z * (130 + hash(i) * 390)) * s;
+      pBillow(x, tb - hash(i * 5) * z * 60 * s, (54 + 310 * z) * s, 0.95, i);
+    }
+  }
 }
 function pRig(cx, rb, b, t) {   // the pad rocket: hatch open while it hops in, flame from ignition, the face in the porthole after boarding
-  const lu = t >= PT.launch ? launchU(t) : 0, fl = t >= PT.launch && lu >= 0.38 ? Math.min(36, 8 + (lu - 0.38) * 140) + (hash(t * 61) - 0.5) * 6 : 0;
+  const fl = t > PT.fire ? 30 * pStep((t - PT.fire) / 0.15) + hash(t * 61) * 5 : 0;
   const R = pRocketDraw(cx, rb, b, t >= 0.15 && t < PT.hopEnd + 0.3, fl), [px, py, pr] = R.port;
   if (t >= PT.hopEnd) { const w = t - PT.hopEnd, li = pClamp((w - 0.45) / 0.22), fz = pClamp((w - 0.56) / 0.52), x = fz - 1, e = 1 + 2.3 * x ** 3 + 1.3 * x * x;   // shut, light on, face up with a little bounce
     if (li > 0) pFace(px, py, pr, li, fz > 0 ? (1 - e) * 2.34 * pr : null); }
 }
-function pSmoke(R, t) {   // smoke rolling out over the pad from just before lift-off
-  const lu = t >= PT.launch ? launchU(t) : 0; if (!R || lu <= 0.3) return; const sm = pClamp((lu - 0.3) / 0.4), q = R.q;
-  for (let i = 0; i < 18; i++) pPuff(R.cx + (hash(i) - 0.5) * 560 * q * sm, R.yb - (60 - hash(i * 5) * 60 + 30 * sm) * q, (18 + hash(i * 7) * 30) * (0.4 + 0.8 * sm) * q, 0.95, i);
+// Source rectangles in the two ending atlases. The frames have transparent padding.
+const FLIGHT = {
+  ship: [156, 20, 236, 476], below: [548, 20, 440, 496], moon: [1060, 68, 412, 414],
+  smoke: [32, 578, 480, 390], earth: [592, 591, 346, 349], flag: [1138, 546, 297, 438]
+};
+function pArt(key, x, y, w, h) {
+  ctx.drawImage(fa('flight-sprites'), ...FLIGHT[key], x, y, w, h);
 }
-// the sky behind the finish scene as the camera rises with the rocket
-function postSky() { const g = ctx.createLinearGradient(0, 0, 0, VH * 0.53); g.addColorStop(0, '#5b8fd6'); g.addColorStop(1, '#9cc0ea'); ctx.fillStyle = g; ctx.fillRect(-20, -20, VW + 40, VH + 40); }
-function postWorldTop(h = VH * 0.16) {   // world coords: the top h of the sinking world melts into the sky behind it
-  if (!POST.dy) return; const g = ctx.createLinearGradient(0, -POST.dy, 0, -POST.dy + VH * 0.53); g.addColorStop(0, '#5b8fd6'); g.addColorStop(1, '#9cc0ea');
-  ctx.save(); ctx.fillStyle = g; const n = 24, x = POST.pan - 40, w = VW + 80;
-  for (let i = 0; i < n; i++) { ctx.globalAlpha = 1 - i / n; ctx.fillRect(x, -2 + h * i / n, w, h / n + 1); } ctx.restore();
+function pPlate(index, x, y, w, h, alpha = 1) {
+  const im = fa('flight-scenes');
+  if (!im || alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.imageSmoothingEnabled = w < 830;
+  ctx.drawImage(im, 3 + index % 2 * 836, index < 2 ? 3 : 474, 830, 464, x, y, w, h);
+  ctx.restore();
 }
-function pClouds(z, down) {   // a bank of big clouds sweeping the whole screen: up from below (launch) or away downward (entering space)
-  const S = pStage(); for (let i = 0; i < 26; i++) { const x = (i % 13) * 135 + (i > 12 ? 60 : 0), sp = (900 + 500) * (0.75 + 0.5 * hash(i * 3)), y = down ? 40 + (i > 12 ? 200 : 0) + z * sp : 900 + 160 - z * (900 + 420) * (0.75 + 0.5 * hash(i * 3)) + (i > 12 ? 200 : 0);
-    pPuff(S.port ? VW / 2 + (x - 800) * VW / 1100 : S.X(x), S.Y(y), (150 + hash(i) * 60) * Math.max(S.K, VW / 1600), down ? 1 - z * 0.3 : 1, i); }
+function pPlume(x, y, width, length) {
+  if (length < 1) return;
+  const t = POST.t, seed = Math.floor(t * 24);
+  ctx.save();
+  ctx.translate(x, y);
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, width * 1.7);
+  glow.addColorStop(0, '#fffabb'); glow.addColorStop(0.28, '#ffb22aa0'); glow.addColorStop(1, '#ff742000');
+  ctx.fillStyle = glow; ctx.fillRect(-2 * width, -2 * width, 4 * width, 4 * width);
+  const cols = ['#ff7427', '#ffac21', '#ffe767', '#fffddd'];
+  for (let i = 0; i < 30; i++) {
+    const u = i / 30, jitter = hash(seed + i * 7);
+    const dx = width * u * (0.08 * Math.sin(t * 32 + u * 6) + (jitter - 0.5) * 0.13);
+    for (let j = 0; j < cols.length; j++) {
+      const a = 1 - u - 0.14 * j + (jitter - 0.5) * 0.15;
+      if (a <= 0) break;
+      const w = width * a * (1 - 0.08 * j);
+      pBlock(ctx, dx - w / 2, u * length, w, length / 30 + 1, cols[j]);
+    }
+  }
+  for (let i = 0; i < 19; i++) {
+    const u = (hash(i) + t * 2.8) % 1;
+    pBlock(ctx, (hash(i + 20) - 0.5) * width * 1.6, u * length, Math.max(1, width * 0.04), length * 0.065, cols[i % 3]);
+  }
+  ctx.restore();
 }
-// over the world: countdown, clouds closing in, the skip hint
+function pBillow(x, y, width, alpha, seed) {
+  if (alpha <= 0 || width < 1) return;
+  if (!fa('flight-sprites')) { pPuff(x, y, width * 0.45, alpha, seed); return; }
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y);
+  if (seed & 1) ctx.scale(-1, 1);
+  pArt('smoke', -width / 2, -width * 0.42, width, width * 0.82);
+  ctx.restore();
+}
+// A single smoke front crosses the camera at ignition. Its trailing edge reveals the view up the tower.
+function pIgnition(t) {
+  if (t < PT.fire || t > PT.fly + 0.47) return;
+  const rise = pStep((t - PT.fire) / (PT.fly - PT.fire));
+  const clear = pStep((t - PT.fly) / 0.47);
+  const edge = VH * (1.24 - 1.51 * rise + 1.6 * clear);
+  const w = Math.max(VH * 0.82, VW * 0.5);
+  ctx.save();
+  const fog = ctx.createLinearGradient(0, edge - w * 0.1, 0, edge + w * 0.33);
+  fog.addColorStop(0, '#fff3de00'); fog.addColorStop(1, '#ffeed9');
+  ctx.fillStyle = fog; ctx.fillRect(0, edge - w * 0.1, VW, VH + w);
+  for (let i = 0; i < 24; i++) {
+    const side = i % 2 ? 1 : -1;
+    const row = Math.floor(i / 6);
+    const x = VW * 0.5 + side * w * (0.06 + Math.floor(i % 6 / 2) * 0.41 + clear * 0.55 + hash(7 * i) * 0.14);
+    const y = edge + (0.02 + row * 0.49 + hash(i) * 0.27) * w;
+    if (y < VH + w / 2) pBillow(x, y, w * (0.84 + hash(i + 5) * 0.48), 1 - clear, i);
+  }
+  ctx.restore();
+}
 function postOver() {
   const t = POST.t;
-  if (POST.lift > 0 && POST.rig) { const R = POST.rig; ctx.save(); ctx.translate(POST.sh - POST.pan, POST.dy); pRig(R.cx, R.rb, R.b, t); pSmoke(R, t); ctx.restore(); }
-  if (t >= PT.launch && t < PT.space0) { const u = launchU(t);
-    if (u < 0.45) { const n = Math.min(2, Math.floor(u / 0.15)), z = (u - n * 0.15) / 0.15, size = Math.round(Math.min(VW * 0.25, VH * 0.15) * (1.25 - 0.25 * Math.min(1, z * 3)));
-      pText(['3', '2', '1'][n], Math.round(VW * (VH > VW ? 0.24 : 0.33)), Math.round(VH * 0.5), size, '#ffffff', 4); }
-    if (u > 0.76) pClouds((u - 0.76) / 0.24, false); }
-  if (!POST.done && t < PT.moon) { ctx.save(); ctx.globalAlpha = 0.85;   // the hint goes once it lands on the moon (a tap still skips) ctx.font = `16px ${PIX}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    pxText(_t('点一下跳过 ›'), VW / 2, VH - (MOBILE ? 34 : 50) - SAFE.b, '#fffaf0', 'rgba(16,18,32,0.85)', 2); ctx.restore(); }
+  if (t >= PT.launch && t < PT.launch + PT.cd) {
+    const count = 3 * (t - PT.launch) / PT.cd, n = Math.floor(count);
+    const size = Math.round(Math.min(VW * 0.25, VH * 0.15) * (1.25 - 0.25 * pStep((count - n) * 3)));
+    pText(String(3 - n), VW * (VH > VW ? 0.24 : 0.33), VH * 0.5, size, '#ffffff', 4);
+  }
+  pIgnition(t);
+  if (!POST.done && t < PT.moon) {
+    ctx.save(); ctx.font = `16px ${PIX}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    pxText(_t('点一下跳过 ›'), VW / 2, VH - (MOBILE ? 34 : 50) - SAFE.b, '#fffaf0', 'rgba(16,18,32,0.85)', 2);
+    ctx.restore();
+  }
 }
+function pShake(t) {
+  const start = pStep((t - PT.fire) / 0.28) * (1 - pStep((t - PT.fly - 0.29) / 0.6));
+  const hit = t - PT.touch;
+  const power = Math.min(VW, VH) * (0.032 * start + (hit >= 0 ? 0.024 * Math.exp(-hit * 10) : 0));
+  if (!power) return;
+  const tick = Math.floor(t * 48);
+  ctx.translate(Math.round(power * (hash(tick) - 0.5) * 1.5), Math.round(power * (hash(tick + 97) - 0.5) * 2));
+  ctx.translate(VW / 2, VH / 2);
+  ctx.scale(1 + 2 * power / VW, 1 + 2 * power / VH);
+  ctx.translate(-VW / 2, -VH / 2);
+}
+function pRush(t, angle, speed) {
+  if (speed <= 0) return;
+  const side = Math.min(VW, VH);
+  ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.rotate(angle);
+  for (let i = 0; i < 32; i++) {
+    const depth = hash(20 + i), w = side * (0.003 + depth * 0.005);
+    const x = (i % 2 ? 1 : -1) * (side * 0.12 + hash(i * 5) * VW * 0.53);
+    const y = ((hash(i) + (t - PT.fly) * (0.8 + depth * 0.7)) % 1 - 0.65) * VH * 1.7;
+    const len = VH * (0.03 + speed * (0.17 + depth * 0.31));
+    const color = hash(102 + i) > 0.38 ? '#44ff96' : '#ff4359';
+    ctx.globalAlpha = speed * (0.46 + depth * 0.53);
+    pBlock(ctx, x, y, w, len, color);
+    if (i % 3 === 0) pBlock(ctx, x - 1.5 * w, y + len * 0.08, w * 4.5, len * 0.24, color);
+  }
+  ctx.restore();
+}
+function pLaunchView(t) {
+  const u = pClamp((t - PT.fly) / (PT.exit - PT.fly));
+  const h = Math.min(VH * 0.94, VW * 1.06) * (1 - 0.5 * u * u);
+  const bottom = VH * (1.16 - 0.53 * u - 1.23 * u ** 3) - Math.max(0, VH - VW) * 0.26 * Math.sin(u * Math.PI);
+  const width = h * 440 / 496;
+  const w = VW * (1 + 0.6 * u * u);
+  const hPlate = VH * (1.04 + 0.42 * u * u);
+  const fade = 1 - pStep((u - 0.4) / 0.5);
+  pPlate(1, (VW - w) / 2, -0.02 * VH, w, hPlate, fade);
+  pRush(t, 0, pStep((u - 0.18) / 0.82));
+  if (fa('flight-sprites')) {
+    pArt('below', VW / 2 - width / 2, bottom - h, width, h);
+    const glass = width * 0.11;
+    ctx.save(); ctx.translate(VW / 2, bottom - h * 0.737);
+    ctx.beginPath(); ctx.ellipse(0, 0, glass, 0.57 * glass, 0, 0, Math.PI * 2); ctx.clip();
+    pFace(-glass * 0.08, 0, glass * 0.75, 0, 0); ctx.restore();
+    pPlume(VW / 2, bottom - h * 0.09, width * 0.41, VH * (0.5 + 0.17 * u));
+  } else pShip(VW / 2, bottom, h / 48, { face: true, flame: 38 });
+}
+
 const PBG = {};
 function pStars(key, n, seed, hFrac) {   // pixel stars on a canvas the size of the screen, made once per size
   const k = `${key}${VW}x${VH}`; if (PBG[k]) return PBG[k]; const c = document.createElement('canvas'); c.width = VW; c.height = VH; const g = c.getContext('2d'), sz = Math.max(2, Math.round(Math.min(VW, VH) / 260));
@@ -4617,18 +4761,198 @@ function pCandles(n) {   // a green-leaning candle chart, one canvas pixel per b
 function pCoverBg(im, ay) {   // a 1600×900 painting covering the screen, cropped at the sides, anchored at the top (ay 0) or bottom (ay 1)
   const s = Math.max(VW / im.width, VH / im.height), w = im.width * s, h = im.height * s; ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, (VW - w) / 2, (VH - h) * ay, w, h); ctx.restore();
 }
-function postSpace() {
-  const t = POST.t, u = pClamp((t - PT.space0) / PT.space), S = pStage(800, true), K = S.K;
-  const sky = ctx.createLinearGradient(0, 0, 0, VH); sky.addColorStop(0, '#0b1230'); sky.addColorStop(0.6, '#24407a'); sky.addColorStop(1, '#8fb7e8'); ctx.fillStyle = sky; ctx.fillRect(0, 0, VW, VH);
-  { const bg = fa('space-bg'); if (bg) pCoverBg(bg, 1); else ctx.drawImage(pStars('sp', 160, 7, 0.6), 0, 0); }   // its bottom stripes are see-through, so the gradient stays under it
-  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(pCandles(Math.min(24, 4 + Math.floor(u * 26))), S.X(0), S.Y(0), 1600 * K, 900 * K); ctx.restore();
-  for (let i = 0; i < 12; i++) pPuff(VW * (i * 145 + 40) / 1600, S.Y(860 + hash(i) * 40 + u * 500), (70 + hash(i * 3) * 40) * Math.max(K, VW / 1600), 0.9, i);
-  if (u < 0.22) pClouds(u / 0.22, true);
-  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = Math.max(1.5, 3 * K); for (let i = 0; i < 10; i++) { const x = S.X(820 + hash(i) * 380), y = S.Y(((hash(i * 5) * 700 + t * 1300) % 800) - 60); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 110 * K); ctx.stroke(); } ctx.restore();
-  pShip(S.X(1002), S.Y(720 - 160 * pEase(pClamp(u / 0.35)) + 6 * Math.sin(t * 1000 / 90)), 6 * K, { face: true, flame: 26 + (hash(t * 77) - 0.5) * 8 });
-  [[1240, 0, 22], [1360, 260, 16], [820, 520, 14], [1130, 380, 18], [700, 140, 12]].forEach(([x, y0, r], i) => pCoin(S.X(x), S.Y(((y0 + t * 550) % 1100) - 100), r * K, Math.max(0.15, Math.abs(Math.cos(t * 1000 / 160 + i))), 0));
+// The camera catches the departing ship. Atmosphere, horizon and stars move at different rates.
+function pSkyFlight(t) {
+  const u = pStep((t - PT.exit + 0.23) / 1.15), orbit = pStep((t - PT.exit - 0.84) / 1.04);
+  const sk = ctx.createLinearGradient(0, 0, 0, VH);
+  sk.addColorStop(0, '#0b2681'); sk.addColorStop(1, '#88c6ff');
+  ctx.fillStyle = sk; ctx.fillRect(0, 0, VW, VH);
+  const w = Math.max(VW, VH * 1.78), x = (VW - w) / 2;
+  const drop = pStep((t - PT.exit + 0.12) / 0.75);
+  pPlate(0, x, 0, w, VH * (1 + 0.56 * drop), (1 - drop) * pStep((t - PT.fly - 0.32) / 0.5));
+  ctx.save();
+  ctx.globalAlpha = u;
+  ctx.fillStyle = '#070d29'; ctx.fillRect(0, 0, VW, VH);
+  const horizon = VH * (0.27 * orbit + 0.18 * (1 - u));
+  if (fa('flight-scenes')) pPlate(2, x, 0, w, VH + horizon * 1.55, 1 - orbit);
+  else if (fa('space-bg')) pCoverBg(fa('space-bg'), 1);
+  ctx.restore();
+  ctx.save(); ctx.globalAlpha = orbit;
+  if (fa('flight-scenes')) {
+    // Keep the same star field above the Moon until the terrain comes into view.
+    ctx.drawImage(fa('flight-scenes'), 840, 474, 828, 236, x, 0, w, VH);
+  } else if (fa('moon-sky')) pCoverBg(fa('moon-sky'), 0);
+  else { ctx.fillStyle = '#070d29'; ctx.fillRect(0, 0, VW, VH); }
+  ctx.restore();
+  ctx.save(); ctx.globalAlpha = 0.6 * u;
+  ctx.drawImage(pStars('orbit', 130, 19, 1), 0, VH * 0.08 * (orbit - 1)); ctx.restore();
+  for (let i = 0; i < 16; i++) {
+    const a = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
+    const sx = hash(i * 7.1) * VW, sy = hash(i * 3.3 + 1) * VH * 0.67, r = 1 + 3 * a;
+    ctx.fillStyle = `rgba(255,255,255,${a * u})`;
+    ctx.fillRect(sx - r, sy, r * 2, 1); ctx.fillRect(sx, sy - r, 1, r * 2);
+  }
+  if (u >= 1) return;
+  for (let i = 0; i < 14; i++) {
+    const travel = t - PT.exit + 0.23, near = i % 2;
+    const y = VH * (hash(i) * 0.95 - 0.19 + travel * (0.87 + near * 0.66));
+    const size = Math.min(VW, VH) * (0.4 + 0.34 * hash(i * 12));
+    const cx = VW * (i % 4 < 2 ? 0.07 : 0.93) + (hash(i * 7) - 0.5) * VW * 0.44;
+    if (y < VH + size) pBillow(cx, y, size, (1 - u) * (0.51 + near * 0.4) * pStep(travel / 0.28), i);
+  }
 }
+function pOrbitDetails(t) {
+  const u = pClamp((t - PT.exit) / (PT.moon - PT.exit));
+  const alpha = pStep(u * 4) * (1 - pStep((u - 0.68) / 0.32));
+  if (alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha = alpha;
+  const unit = Math.min(VW / 950, VH / 850);
+  const size = Math.min(1.12 * VW, 1320 * unit);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(pCandles(4 + Math.floor(20 * u)), 0.025 * VW, VH * 0.33 + u * VH * 0.055, size, size * 0.5625);
+  for (let i = 0; i < 7; i++) {
+    const depth = hash(i * 89), y = ((i * 0.35 + u * (0.76 + depth)) % 1.25 - 0.12) * VH;
+    const x = (i % 2 ? 0.09 : 0.8) + hash(i + 3) * 0.14 - 0.08 * u;
+    pCoin(x * VW, y, (13 + 23 * depth) * unit, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i)));
+  }
+  ctx.restore();
+}
+function pLanding() {
+  const port = VH > VW, k = Math.min(VW / (port ? 820 : 1600), VH / 900);
+  const floor = VH * 0.86;
+  const hero = VW * (port ? 0.32 : 0.45), heroHeight = k * (port ? 281 : 180);
+  return { port, k, floor, ship: VW * (port ? 0.79 : 0.77), flag: hero - 0.37 * heroHeight,
+    hero, heroHeight, height: Math.min((port ? 590 : 392) * k, VH * 0.45) };
+}
+function pApproach(t, L) {
+  const reveal = pStep((t - PT.moon + 0.86) / 0.43);
+  if (!reveal) return;
+  const u = pStep((t - PT.moon + 0.51) / 1.42);
+  const close = pStep((t - PT.moon - 0.56) / 0.41);
+  const x = VW * (0.84 - 0.34 * u);
+  const y = VH * (0.21 + 0.43 * u + 0.1 * close);
+  const radius = Math.min(VW, VH) * 0.105 + Math.max(VW, VH) * 1.24 * u ** 3;
+  ctx.save(); ctx.globalAlpha = reveal;
+  if (close < 1) {
+    if (fa('flight-sprites')) pArt('moon', x - radius, y, 2 * radius, 2 * radius);
+    else {
+      ctx.fillStyle = '#d3d1e4'; ctx.beginPath(); ctx.arc(x, y + radius, radius, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 14; i++) {
+        const a = hash(i) * 6.28, d = radius * 0.77 * hash(i * 31);
+        ctx.fillStyle = '#aaa7c7'; ctx.beginPath(); ctx.arc(x + d * Math.cos(a), y + radius + d * Math.sin(a), radius * (0.04 + 0.1 * hash(i * 2)), 0, 7); ctx.fill();
+      }
+    }
+  }
+  if (close > 0) {
+    const h = VH * (1.18 - 0.18 * close), w = Math.max(VW, 1.78 * h);
+    const left = (VW - w) * 0.5, top = L.floor - h * 0.86;
+    if (fa('flight-scenes')) {
+      pPlate(3, left, top, w, h, close);
+    } else {
+      ctx.globalAlpha = close;
+      const ground = fa('moon-ground');
+      if (ground) ctx.drawImage(ground, -0.25 * VW, L.floor - VH * 0.13, VW * 1.5, VH * 0.34);
+      else { ctx.fillStyle = '#cdc9db'; ctx.beginPath(); ctx.ellipse(VW / 2, VH * 1.12, VW * 0.87, VH * 0.34, 0, 0, 7); ctx.fill(); }
+    }
+    const d = L.k * (L.port ? 156 : 134);
+    const ex = VW * (L.port ? 0.68 : 0.88), ey = VH * (L.port ? 0.32 : 0.16) - (1 - close) * d;
+    ctx.globalAlpha = close;
+    if (fa('flight-sprites')) pArt('earth', ex - d / 2, ey - d / 2, d, d);
+    else if (fa('earth')) ctx.drawImage(fa('earth'), ex - d * 0.71, ey - d * 0.71, d * 1.42, d * 1.42);
+    else { ctx.fillStyle = '#478be6'; ctx.beginPath(); ctx.arc(ex, ey, d / 2, 0, 7); ctx.fill(); }
+  }
+  ctx.restore();
+}
+function pTrackShip(t, L) {
+  const catchUp = pEase(pClamp((t - PT.exit) / 0.64));
+  const cruise = pStep((t - PT.exit - 0.28) / 1.5);
+  const brake = pStep((t - PT.moon + 0.4) / 0.76);
+  const land = pClamp((t - PT.moon) / (PT.touch - PT.moon));
+  const hit = Math.max(0, t - PT.touch);
+  const settle = Math.sin(hit * 32) * Math.exp(-hit * 12);
+  const angle = 0.54 * pStep(catchUp) * (1 - brake);
+  const x = lerp(VW * (0.5 + 0.085 * catchUp - 0.075 * cruise), L.ship, pStep(land));
+  const descent = pClamp((land - 0.36) / 0.64);
+  const base = lerp(VH * (0.69 * catchUp - 0.22 * cruise), L.floor, descent ** 2 * (2 - descent));
+  const height = lerp(Math.min(VH * 0.46, VW * 0.6) * (1 - 0.51 * cruise), L.height, pStep(land));
+  const thrust = (1 - pStep((land - 0.81) / 0.19)) * (1 - 0.73 * brake);
+  const speed = 1 - pStep((t - PT.exit - 0.68) / 1.05);
+  pRush(t, angle, speed);
+  if (land > 0.69) {
+    ctx.save(); ctx.globalAlpha = 0.36 * pStep((land - 0.69) / 0.31);
+    ctx.fillStyle = '#433964'; ctx.beginPath(); ctx.ellipse(x, L.floor, height * 0.31, height * 0.043, 0, 0, 7); ctx.fill(); ctx.restore();
+  }
+  ctx.save(); ctx.translate(x, base); ctx.rotate(angle); ctx.scale(1 + 0.04 * settle, 1 - 0.08 * settle);
+  pShip(0, -height / 48, height / 48, { face: t < PT.out, open: t > PT.out - 0.13, flame: thrust * (40 + 4 * Math.sin(t * 40)) });
+  ctx.restore();
+}
+function pTouchdown(t, L) {
+  const hit = t - PT.touch;
+  if (hit < 0) return;
+  const { k, floor, hero, ship, flag } = L;
+  if (hit < 0.74) {
+    const u = hit / 0.74;
+    for (let i = 0; i < 16; i++) {
+      const dir = i % 2 ? 1 : -1, r = hash(i);
+      const x = ship + dir * (60 + (120 + r * 190) * pEase(u)) * k;
+      const y = floor - k * (10 + 4 * u * (1 - u) * (15 + r * 92));
+      if (i < 8) pBillow(x, y, (85 + 90 * u) * k, (1 - u) * 0.86, i);
+      else pBlock(ctx, x, y, 12 * k, 9 * k, '#9687ab');
+    }
+  }
+  const plant = pClamp((t - PT.plant) / 0.46);
+  if (plant > 0) {
+    const rise = pEase(plant), scale = (L.port ? 1.96 : 1.22) * k;
+    ctx.save();
+    ctx.translate(lerp(hero, flag, rise), floor - Math.sin(plant * Math.PI) * 54 * k);
+    ctx.rotate((1 - rise) * 0.7);
+    ctx.scale(scale * rise * (L.port ? 0.71 : 1), scale * rise);
+    pFlag(0, 0, 1); ctx.restore();
+    const dust = (t - PT.plant - 0.46) / 0.38;
+    if (dust > 0 && dust < 1) {
+      pSparks(flag, floor, 12, k * dust * 66, 6, 6 * k * (1 - dust));
+      for (const side of [-1, 1]) pBillow(flag + side * dust * 65 * k, floor - 8 * k, k * 84, 1 - dust, side);
+    }
+  }
+  const victory = !G.avatarCustom && fa('victory');
+  if (victory && plant > 0.58) {
+    const h = L.heroHeight * (1 + 0.042 * Math.sin((plant - 0.58) * Math.PI / 0.42) + 0.008 * Math.sin(t * 4));
+    ctx.drawImage(victory, flag - 0.067 * h, floor - h, h * 174 / 198, h);
+  } else if (POST.rider) drawPlayer0();
+}
+function postCover() {
+  const t = POST.t, L = pLanding();
+  ctx.save(); pShake(t);
+  pSkyFlight(t);
+  if (t < PT.exit) pLaunchView(t);
+  else {
+    pOrbitDetails(t);
+    pApproach(t, L);
+    pTrackShip(t, L);
+    pTouchdown(t, L);
+  }
+  ctx.restore();
+  pMilestone(t, L);
+  postOver();
+}
+
 function pFlag(x, y, k) {   // pole foot at (x, y), size k: orange cloth with a big white ₿
+  if (fa('flight-sprites')) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+    // Keep the pole fixed. A travelling wave gets stronger towards the free edge.
+    const im = fa('flight-sprites'), [sx, sy, width, height] = FLIGHT.flag;
+    const s = 0.76;
+    ctx.scale(s, s);
+    const pole = 54;
+    ctx.drawImage(im, sx, sy, pole, height, -27, -height, pole, height);
+    for (let i = pole; i < width; i += 4) {
+      const w = Math.min(4, width - i);
+      const dy = (i - pole) / width * 15 * Math.sin(POST.t * 7 - i * 0.024);
+      const cloth = 1 - 0.1 * pStep((i - pole) / 48);
+      ctx.drawImage(im, sx + i, sy, w, height, i - 27, dy - height, w + 0.7, height * cloth);
+    }
+    ctx.restore(); return;
+  }
   const fi = fa(Math.floor(POST.t * 3) % 2 ? 'flag-2' : 'flag');   // flag.png: the pole's centre at x 30, its foot on the bottom edge; drawn at 0.75 so the pole stays shorter than the rocket
   if (fi) { const s = 0.75 * k; ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fi, x - 30 * s, y - 480 * s, 400 * s, 480 * s); ctx.restore(); return; }
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.fillStyle = '#e9e4d8'; ctx.fillRect(-4, -300, 8, 300); ctx.fillStyle = PC.gold; ctx.beginPath(); ctx.arc(0, -302, 9, 0, 7); ctx.fill();
@@ -4638,38 +4962,30 @@ function pFlag(x, y, k) {   // pole foot at (x, y), size k: orange cloth with a 
   ctx.fillStyle = '#fff'; ctx.font = 'bold 118px "Helvetica Neue",Arial,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.translate(4 + fw / 2, top + fh / 2 + 6); ctx.rotate(-0.22); ctx.fillText('₿', 0, 0);
   ctx.restore();
 }
-function postMoon() {
-  const t = POST.t, u = pClamp((t - PT.moon) / PT.moonIn), S = pStage(940), K = S.K;
-  ctx.fillStyle = '#05081a'; ctx.fillRect(0, 0, VW, VH); { const sk = fa('moon-sky'); if (sk) pCoverBg(sk, 0); else ctx.drawImage(pStars('mn', 220, 19, 0.75), 0, 0); }
-  for (let i = 0; i < 16; i++) { const a = 0.5 + 0.5 * Math.sin(t * 1000 / 380 + i * 1.7); if (a < 0.15) continue; const x = 30 + hash(i * 7.1) * (VW - 60), y = 20 + hash(i * 3.3 + 1) * VH * 0.6, r = Math.max(1, Math.round((2 + 2 * a) * Math.max(K, 0.5)));
-    ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`; ctx.fillRect(x - r * 2, y - 1, r * 4, 3); ctx.fillRect(x - 1, y - r * 2, 3, r * 4); }
-  { const ex = S.port ? VW * 0.78 : S.X(1360), ey = S.port ? VH * 0.1 + SAFE.t : S.Y(152), er = 52 * Math.max(K, 0.5), ei = fa('earth');
-    if (ei) { const s = er * 160 / 55.5; ctx.save(); ctx.imageSmoothingEnabled = s < 160; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(ei, ex - s * 79.5 / 160, ey - s * 79.5 / 160, s, s); ctx.restore(); }   // the globe spans px 24-134
-    else { ctx.fillStyle = '#2f6fd6'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.fill(); ctx.fillStyle = PC.green; ctx.fillRect(ex - er * 0.6, ey - er * 0.45, er * 0.55, er * 0.38); ctx.fillRect(ex + er * 0.1, ey + er * 0.3, er * 0.45, er * 0.3); } }
-  const mg = fa('moon-ground');   // 2400×360, its horizon 39 px down in the middle: laid from stage x -400, so the stage's middle is the painting's
-  if (mg) { ctx.save(); ctx.imageSmoothingEnabled = K < 1; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(mg, S.X(-400), S.Y(681), 2400 * K, 360 * K); ctx.restore(); }
-  else {
-    const gx = S.X(800), gy = S.Y(1320), rx = Math.max(1320 * K, VW * 0.75), ry = 600 * K;   // the ground: a huge pale ellipse rising from the bottom
-    ctx.fillStyle = '#b9bccb'; ctx.beginPath(); ctx.ellipse(gx, gy, rx, ry, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#d7d9e3'; ctx.beginPath(); ctx.ellipse(gx, gy + 16 * K, rx, ry, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.fill();
-    for (let i = 0; i < 8; i++) { const x = S.X(80 + hash(i * 11) * 1440), y = S.Y(784 + hash(i * 13) * 88), r = (12 + hash(i * 17) * 24) * K; ctx.fillStyle = '#9da1b3'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.4, 0, 0, 7); ctx.fill(); }
+function pMilestone(t, L) {
+  // Make room for the porthole as the nose flies past the readout.
+  const aside = pStep((t - PT.fly) / 0.25) * (1 - pStep((t - PT.exit - 0.19) / 0.33));
+  if (aside > 0) {
+    const x = VW * (0.5 - 0.31 * aside), size = Math.min(POST.hy?.[2] || 42, VW * (0.12 - 0.063 * aside));
+    const y = SAFE.t + size + 14;
+    pText(pYM(Math.floor(pYear(t)), t), x, y, Math.round(size), '#fffaf0', 2);
+    pText(pPrice(t), x, y + size * 0.68, Math.round(size * 0.63), '#7dffb0', 2);
+    return;
   }
-  const fu = pClamp((u - 0.5) / 0.2); if (fu > 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, VW, S.Y(762)); ctx.clip(); pFlag(S.X(560), S.Y(760 + (1 - pEase(fu)) * 330), K); ctx.restore(); }
-  for (const [x, y, r] of [[700, 752, 26], [770, 768, 20], [1030, 760, 24], [400, 766, 22], [1350, 782, 20]]) pCoin(S.X(x), S.Y(y), r * K, 0.45, 0);
-  const d = pClamp(u / 0.33), base = lerp(250, 780, pEase(d));
-  pShip(S.X(1240), S.Y(base), 7 * K, { open: u > 0.42, face: u <= 0.44, flame: d < 1 ? 14 + (hash(t * 77) - 0.5) * 6 : 0 });   // the face stays in the porthole until the rider steps out
-  if (d >= 1 && u < 0.5) { const z = (u - 0.33) / 0.17; for (let i = 0; i < 6; i++) pPuff(S.X(1240 + (i - 2.5) * (40 + 60 * z)), S.Y(784), (14 + 14 * z) * K, 0.8 * (1 - z), i); }
-  for (const [x, y, r] of [[1090, 560, 18], [420, 560, 14], [1420, 470, 16]]) pCoin(S.X(x), S.Y(y + 10 * Math.sin(t * 1000 / 260 + x)), r * K);
-  if (POST.rider) drawPlayer0();
+  const u = pClamp((t - PT.moon) / PT.moonIn), K = L.k * (L.port ? 1.36 : 1);
   // the date stops at 2077.12 and the price settles at a million, both moving down to the middle
-  const m = pClamp((u - 0.62) / 0.18), mm = pEase(m), pm = pClamp((u - 0.8) / 0.1), ty = (y) => S.port ? SAFE.t + VH * y / 900 * 0.8 : S.Y(y), fit = (n, want) => Math.min(want, VW * 0.9 / (n * 0.5));
-  const [hdy, hpy, hd, hp] = POST.hy || [SAFE.t + 74, SAFE.t + 114, 60, 38];   // where the HUD left the date and price, so the hand-over is seamless
-  if (m < 1) { const fs = Math.round(fit(7, lerp(hd, 120 * K, mm))), y = lerp(hdy, ty(200), mm); for (let i = 3; i >= 1; i--) { pText(pYM(2077, t), VW / 2, y - i * fs * 0.22, fs, '#ffffff', 3, 0.18); pText(pYM(2077, t), VW / 2, y + i * fs * 0.22, fs, '#ffffff', 3, 0.18); } pText(pYM(2077, t), VW / 2, y, fs, '#ffffff', 3); }
+  const m = pClamp((u - 0.62) / 0.18), mm = pEase(m), pm = pClamp((u - 0.8) / 0.1), ty = (y) => SAFE.t + (VH - SAFE.t) * y / 900 * (L.port ? 0.59 : 1), fit = (n, want) => Math.min(want, VW * 0.9 / (n * 0.5));
+  const [hdy, hpy, hd, hp] = POST.hy || (L.port ? [SAFE.t + 54, SAFE.t + 82, 42, 26] : [SAFE.t + 74, SAFE.t + 114, 60, 38]);   // where the HUD left the date and price, so the hand-over is seamless
+  if (m < 1) {
+    const date = pYM(Math.floor(pYear(t)), t), fs = Math.round(fit(7, lerp(hd, 120 * K, mm)));
+    const y = lerp(hdy, ty(200), mm);
+    for (const side of [-1, 1]) pText(date, VW / 2, y + side * fs * 0.15, fs, '#ffffff', 2, 0.13 * (1 - mm));
+    pText(date, VW / 2, y, fs, '#ffffff', 3);
+  }
   else pText('2077.12', VW / 2, ty(200), Math.round(fit(7, 120 * K)), '#ffffff', 4);
   if (pm <= 0) { const s = pPrice(t); pText(s, VW / 2, lerp(hpy, ty(300), mm), Math.round(fit(s.length, lerp(hp, 64 * K, mm))), '#7dffb0', 2); }
   else { const s = '1 BTC = $1,000,000'; pText(s, VW / 2, ty(300), Math.round(fit(s.length, 72 * K * (1.3 - 0.3 * pm))), '#7dffb0', 3); }
 }
-function postCover() { ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); if (POST.t < PT.moon) postSpace(); else postMoon(); postOver(); ctx.restore(); }
 // the course fades out over its last 160 px before today, so the rider leaves it softly at the finish (Niq 2026-12-15)
 function finFade(color, c = ctx) {
   const x1 = xOf(0), x0 = x1 - 160; if (x0 > VW + 20 || !/^#[0-9a-f]{6}$/i.test(color)) return color;
@@ -4677,17 +4993,22 @@ function finFade(color, c = ctx) {
   g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(1, `rgba(${rgb},0)`); return g;
 }
 function drawFinish() {   // V20: the finish scene past today — gate, the monsters' party, the vault; fireworks over it, a cheering group at the gate
-  const sc = V6.im['FIN/scene'], x0 = xOf(0); if (sc && G.s < 60) bmWant(sc); if (!sc || x0 > VW + 40) return;
+  const sc = V6.im['FIN/scene'], x0 = xOf(0); if (sc && G.s < 60) bmWant(sc); if ((!sc && !POST.on) || x0 > VW + 40) return;
   const i = CHAPTERS.length - 1, F = v6Frame(i), s = F.s, sx = Math.round(x0 - 440 * s);   // the gate (x 180–700 of 2400) stands on the today line
-  if (sx > VW || sx + sc.width * s < 0) return;
+  if (sx > VW || sx + 2400 * s < 0) return;
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if (POST.on) {
+    const w = Math.max(VW, VH * 1.78);
+    pPlate(0, POST.pan + (VW - w) / 2, 0, w, VH, pStep(POST.t / 0.75));
+  }
   const fw = V6.im['FIN/fireworks'];
   if (fw && G.s < 6) for (let j = 0; j < 5; j++) {   // bursts over the party, each on its own clock
     const per = 1.4 + j * 0.23, t = (G.t + j * 0.61) / per, n = Math.floor(t), f = Math.floor((t - n) * per * 12); if (f > 7) continue;
     const fx = sx + (700 + hash(n * 3.1 + j) * 1500) * s, fy = F.top + (60 + hash(n * 7.7 + j * 2) * 220) * s, d = (150 + 60 * hash(n + j * 5)) * s;
     ctx.drawImage(fw, f * 128, 0, 128, 128, fx - d / 2, fy - d / 2, d, d);
   }
-  ctx.drawImage(bmOf(sc), sx, F.top, sc.width * s, sc.height * s);
+  if (sc) ctx.drawImage(bmOf(sc), sx, F.top, sc.width * s, sc.height * s);
+  else pBlock(ctx, sx, F.top + FINP.land[1] * s, 2400 * s, 120 * s, '#6e6680');
   postFinish(F, s, sx, sc);
   const ch = V6.im['FIN/cheer'];
   if (ch) { const d = 210 * s, f = G.phase === 'won' ? 6 + (Math.floor(G.t * 6) & 1) : Math.floor(G.t * 12) % 6, gy = F.top + 640 * s;   // cells 1–6 wave, 7–8 throw confetti once you are in
@@ -5762,7 +6083,6 @@ const HMANY = () => STG_ON && STG.fuse && STG.maxH() > 7;
 const heartBox = () => { if (STG_ON) { const n = HMANY() ? 3 : STG.maxH(), rw = n * (MOBILE ? 16 : 24) + (MOBILE ? 10 : 16), rh = MOBILE ? 28 : 34; return { rw, rh, rx: VW - SAFE.r - rw - 12, ry: SAFE.t + (MOBILE ? 60 : 56) }; } const rw = MOBILE ? 80 : 108, rh = MOBILE ? 32 : 44; return { rw, rh, rx: VW - SAFE.r - rw - 12, ry: SAFE.t + (VW < 360 ? 102 : MOBILE ? 60 : 56) }; };
 const heartPos = (i) => { const b = heartBox(), gap = STG_ON ? (MOBILE ? 16 : 24) : MOBILE ? 23 : 30; return [b.rx + b.rw / 2 + (i - ((STG_ON ? (HMANY() ? 3 : STG.maxH()) : CONFIG.hearts) - 1) / 2) * gap, b.ry + b.rh / 2]; };
 function drawHUD() {
-  if (POST.on && POST.noHud) return;
   const k = clamp(G.s, 0, END_K), ms = dayMs(k), now = performance.now();
   if (!HUDNUM.ms || now - HUDNUM.at >= CONFIG.numEvery * 1000 || G.phase !== 'play') { HUDNUM.ms = ms; HUDNUM.close = realClose(ms); HUDNUM.at = now; }   // 价格按 numEvery 刷新，不再每帧跳
   const close = HUDNUM.close;
