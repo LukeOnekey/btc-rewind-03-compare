@@ -2535,7 +2535,7 @@ STG.hw = (() => {
 })();
 STG.reg('gox', { init(S) { const shut = {}; (STG.fuse ? ['2014-05-12'].map((d, i) => [S.qd(d), 0.4]) : [[5.6, 0.62], [7.2, 0.38], [8.8, 0.62], [10.4, 0.4]]).forEach(([q, c], i) => S.gate({ q: STG.fuse ? q : S.L(q), w: 54 * z(S), soft: () => !!(S.G.hw && !S.G.hw.out), c: (t) => c + Math.sin(t * 1.7 + i * 1.5) * 0.05, g: () => shut[i] == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - shut[i]) / 0.11), why: '关上的提款门', draw: shutters(S),
     pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(STG.fuse ? S.qd('2014-08-14') : S.L(11.4), 0.7, 'red'); if (STG.fuse) GOX.init(S);
-    if (STG.fuse) [['2014-07-28', 0.6], ['2014-10-27', 0.42]].forEach(([d, c]) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '矿场的闸门',
+    if (STG.fuse) [['2014-07-28', 0.6], ['2014-11-17', 0.58]].forEach(([d, c]) => { let sh = null; S.gate({ q: S.qd(d), w: 72 * z(S), c, g: () => sh == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - sh) / 0.11), why: '矿场的闸门',
       draw: (cx, x, t, gt, gb, b, ob) => STG.PIPE(S, '2016 矿场时代', '#5b6472', 'flat')(cx, x, t, gt, gb, b, ob),   // Niq 2026-12-17: the mining-farm art
       pass: (b) => { sh = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } }); }); },
   update(S, dt) { if (STG.fuse) GOX.update(S, dt); },
