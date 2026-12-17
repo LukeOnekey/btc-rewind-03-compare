@@ -485,6 +485,7 @@ const EN = {
   'Mt.Gox 倒了，你放在交易所的爱心一颗不剩。': 'Mt. Gox went under, and every heart you kept there went with it.',
   '死因：被交易所清零 · 下次记得把资产转进硬件钱包': 'Cause of death: wiped out by the exchange · next time, move your assets to a hardware wallet',
   '门头沟要倒了！快拿硬件钱包，把爱心转进去！': 'Mt. Gox is going down! Grab the hardware wallet and move your hearts in!',
+  '自托管躲过了交易所爆雷：币在自己的硬件钱包里，Mt.Gox 倒了也拿不走。': 'Self-custody dodged the exchange blow-up: your coins sat in your own hardware wallet, so Mt. Gox could not take them.',
   '被交易所清零': 'Wiped out by the exchange',
   '拿到 OneKey Pro 2，爱心转进硬件钱包': 'Got a OneKey Pro 2: hearts moved into the hardware wallet',
   '疯狂开关的提款门': 'Withdrawal doors gone mad',
@@ -1796,7 +1797,7 @@ STG.reg = (id, def) => { STG.defs[id] = Object.assign(STG.defs[id] || {}, def); 
 STG.script = (list) => { STG.order = list; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rand = (a, b) => a + Math.random() * (b - a);
 const len = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').length;
-const hold = (zh) => Math.max(2, len(zh) / 6);   // seconds a line stays: at most 6 characters a second, timed on the Chinese so both languages play the same
+const hold = (zh) => Math.max(2.5, 0.8 + len(zh) / 4.5);   // seconds a line stays: Niq 2026-12-17 "文字过得太快": about 4.5 characters a second plus a beat, timed on the Chinese so both languages play the same
 
 const FUSE_COPY = {"genesis": {"hist": "2009 年，我写了一种不归银行管的钱。", "how": "点一下往上飞。"}, "pizza": {"hist": "2010 年，一万个比特币换了两张披萨。", "how": null}, "bubble1": {"how": "第一次暴涨！连点四下超级跳，追上去！", "late": null}, "y2012": {"note": "人人都说它凉了，极客还在买。"}, "rally13": {"note": "塞浦路斯冻结存款，币价冲上 200 美元！"}, "hodl": {"hist": "首破一千美元，监管禁令一砸就腰斩！", "how": null}, "gox": {"hist": "门头沟丢了 85 万枚币，提不出来了！", "how": "提款门要关了，从缝里钻！"}, "flat": {"note": "熊市熬了两年，2017 年初才回到一千美元。"}, "ico": {"hist": "2017 年，写份白皮书就能发币圈钱。", "how": "归零币砸下来了！动鼠标或手指躲。"}, "top17": {"note": null}, "bear18": {"hist": "2018 年泡沫破了，币价跌掉八成。", "how": null}, "y2019": {"note": "脸书要发币，币价反弹到一万。"}, "c312": {"hist": "疫情恐慌，两天腰斩，全网爆仓！", "how": null}, "defi": {"hist": "DeFi 之夏，存币“种地”赚高息。", "how": null}, "doge": {"hist": "特斯拉买币，马斯克带货，狗也上天了！", "how": null, "late": null}, "nft": {"hist": "牛市冲近 7 万，猴子图卖上百万！", "how": "接住头像，换张脸。"}, "luna": {"hist": "UST 崩了，狂印 LUNA，反把大盘拖垮！", "how": null}, "y2022": {"note": null}, "ftx": {"hist": "Celsius、FTX 接连暴雷，提不出币了！", "how": null}, "y2023": {"note": "贝莱德申请比特币 ETF，华尔街要来了。"}, "etf": {"hist": "ETF 获批，华尔街进场，首破 10 万！"}, "meme": {"hist": "总统发币，比特币冲破 12 万！", "how": null}, "y2026": {"note": "10 月见顶，之后一路跌掉一半多。"}, "last": {"how": "三天又跌了 28%，拿住！"}};   // fusion: one short line a stage, each tutorial only the first time (null = cut)
 STG.applyCopy = (C) => { for (const o of STG.order) { const c = C[o.id]; if (!c) continue; if ('note' in c) o.note = c.note ? [o.note ? o.note[0] : '', c.note] : null; if (o.npc) for (const f of ['hist', 'how', 'late']) if (f in c) o.npc[f] = c[f]; } };
@@ -1956,6 +1957,9 @@ STG.tapped = () => { tapQ = true; };
 STG.tick = (dt) => {
   const o = STG.cur, S = STG.S, G = E.G, P = STG.P; S.age += dt; S.q = (E.cOf(o.k0) - E.SC()) / RATE; S.t = S.q - S.talk;
   if (STG.muteT > 0 && (STG.muteT -= dt) <= 0) E.mute(false);
+  for (const x of STG.queue) if (x.st === undefined) x.st = STG.cur;   // each line belongs to the stretch it was said in
+  if (STG.queue.some(x => x.st === STG.cur)) {   // Niq 2026-12-17: lines stay longer now, so a new event's lines must not wait behind the last one's: the old stretch's leftovers go, its line on screen wraps up
+    STG.queue = STG.queue.filter(x => x.st === STG.cur); if (STG.dlg && STG.dlg.st !== undefined && STG.dlg.st !== STG.cur) STG.dlg.life = Math.min(STG.dlg.life, STG.dlg.t + 0.4); }
   if (STG.dlg) { STG.dlg.t += dt / (STG.slowK || 1); if (STG.dlg.t >= STG.dlg.life) STG.dlg = null; } if (!STG.dlg && STG.queue.length) STG.dlg = STG.queue.shift();
   IN.tap = G.flapReq || tapQ; tapQ = false; G.score = Math.max(G.score, Math.floor(E.END_K - G.s));
   if (S.howQ != null && S.q >= S.howQ) { S.howQ = null; const n = o.npc, need = o.def.stop, l = { who: n.who, npc: o.def.npc, id: n.id, text: n.how, t: 0, life: hold(n.how) }; STG.dlg = l; STG.queue = STG.queue.filter(x => x.cap);
@@ -2166,7 +2170,7 @@ STG.spr = spr;
 const HALF = { 1: '第 1 次减半：每块新币 50 枚砍到 25 枚，更稀缺了！', 2: '第 2 次减半：每块新币 25 枚砍到 12.5 枚，再少一半！', 3: '第 3 次减半：每块新币砍到 6.25 枚，正赶上全球放水！', 4: '第 4 次减半：每块新币砍到 3.125 枚，越挖越稀缺！' };
 const HALF_D = { 1: '2012-11-28', 2: '2016-07-09', 3: '2020-05-11', 4: '2024-04-20' };
 STG.halving = (n) => { const p = (E.realAt || E.closeAt)(E.kOf(new Date(Date.parse(HALF_D[n]) + 864e5).toISOString().slice(0, 10))), $ = '$' + (p < 100 ? p.toFixed(2) : Math.round(p).toLocaleString('en-US'));
-  STG.queue.push({ who: '比特币减半', text: STG.fuse ? _t('第 {n} 次减半，1 枚约 {p}。', { n, p: $ }) : _t(HALF[n]) + ' ' + _t('当时 1 枚约 {p}。', { p: $ }), raw: true, t: 0, life: STG.fuse ? 2.6 : 3.8, cap: true }); };   // with the price of the day
+  STG.queue.push({ who: '比特币减半', text: STG.fuse ? _t('第 {n} 次减半，1 枚约 {p}。', { n, p: $ }) : _t(HALF[n]) + ' ' + _t('当时 1 枚约 {p}。', { p: $ }), raw: true, t: 0, life: STG.fuse ? 3.6 : 3.8, cap: true }); };   // with the price of the day
 STG.split = (x, y) => { STG.halves.push({ x, y, t: 0 }); };
 const halfR = () => clamp((E.CH_BOT - E.CH_TOP) * 0.085, 22, 44);
 // the halving coin cracks in two along a pixel staircase (Niq 2026-12-15: the straight clean cut looked nothing like pixel art): a white crack flashes across the whole coin first,
@@ -2399,19 +2403,20 @@ const GOX = {
   init(S) { const D = S.data, k = z(S); D.pq = S.qd('2014-02-17'); D.q0 = S.qd('2014-02-24'); D.q1 = S.qd('2014-05-01');
     const prot = () => { const h = S.G.hw; return !!(h && !h.out); };
     for (let i = 0, n = 6; i < n; i++) { const q = D.q0 + 0.35 + (D.q1 - D.q0 - 0.6) * i / (n - 1), c = i % 2 ? 0.36 : 0.64;   // the mad doors: open and shut ~3 times a second
-      S.gate({ q, w: 54 * k, c, soft: prot, g: () => 0.29 * Math.max(0.06, Math.abs(Math.sin(S.age * 9 + i * 1.3))), why: '疯狂开关的提款门', draw: shutters(S) }); }
+      S.gate({ q, w: 54 * k, c, soft: prot, g: () => 0.29 * Math.max(0.06, Math.abs(Math.sin(S.age * 3 + i * 1.3))), why: '疯狂开关的提款门', draw: shutters(S) }); }
     STG.onRevive = () => { if (STG.S === S && S.q > D.q0 - 0.2 && S.q < D.q1) GOX.grab(S, true); };
   },
   grab(S, quiet) { const D = S.data, G = S.G; if (G.hw && !G.hw.out) return; D.got = true;
     G.hw = { t0: G.t, until: G.t + Math.max(0.5, D.q1 - S.q), n: G.hearts };
-    if (!quiet) { S.sfx('coin'); S.tone(880, 0.12, 'square', 0.05); S.tone(1320, 0.18, 'square', 0.04); S.buzz(30); } },
+    if (!quiet) { STG.slowT = Math.max(STG.slowT || 0, 3);   // the world hangs in slow motion while the hearts go into the wallet
+      S.sfx('coin'); S.tone(880, 0.12, 'square', 0.05); S.tone(1320, 0.18, 'square', 0.04); S.buzz(30); } },
   update(S, dt) { const D = S.data, G = S.G, P = S.P;
     if (!D.told) { D.told = true; D.later = STG.queue.filter(x => !/提款门要关了/.test(x.text)); STG.queue.length = 0;   // the warning first; the history line waits for the collapse
-      S.say('举牌讨钱的用户', '门头沟要倒了！快拿硬件钱包，把爱心转进去！', 2.6); STG.dlg = STG.queue.shift(); }
+      S.say('举牌讨钱的用户', '门头沟要倒了！快拿硬件钱包，把爱心转进去！'); STG.dlg = STG.queue.shift(); }
     if (!D.got && !D.miss) { const x = S.xq(D.pq), l = S.ln(D.pq), y = (l.y0 + l.y1) / 2;   // generous: anywhere near it in the lane
       if (Math.abs(x - P.x) < 46 * z(S) && Math.abs(y - P.y) < Math.max(70 * z(S), (l.y1 - l.y0) * 0.32)) GOX.grab(S); else if (x < P.x - 60) D.miss = true; }
-    const h = G.hw; if (h && !h.out) { h.until = G.t + Math.max(0, D.q1 - S.q); G.inv = Math.max(G.inv || 0, 0.15); if (S.q >= D.q1) { h.out = G.t; h.until = G.t; } }
-    if (!D.wiped && S.q >= D.q0) { D.wiped = true; if (D.later) STG.queue.push(...D.later); S.G.shake = 0.6; STG.quake = Math.max(STG.quake || 0, 0.8); S.tone(55, 0.8, 'sawtooth', 0.09);
+    const h = G.hw; if (h && !h.out) { h.until = G.t + Math.max(0, D.q1 - S.q); G.inv = Math.max(G.inv || 0, 0.15); if (S.q >= D.q1) { h.out = G.t; h.until = G.t; if (!D.saidOut) { D.saidOut = true; STG.queue.length = 0; S.say('OneKey Pro 2', '自托管躲过了交易所爆雷：币在自己的硬件钱包里，Mt.Gox 倒了也拿不走。'); STG.dlg = STG.queue.shift(); } } }
+    if (!D.wiped && S.q >= D.q0) { D.wiped = true; if (D.later && D.later.length) { STG.queue.length = 0; STG.queue.push(...D.later); STG.dlg = STG.queue.shift(); } S.G.shake = 0.6; STG.quake = Math.max(STG.quake || 0, 0.8); S.tone(55, 0.8, 'sawtooth', 0.09);
       if (!(h && !h.out) && !S.CONFIG.infiniteHearts) { G.inv = 0; G.safe = false; G.rekts = (G.rekts || 0) + Math.max(0, G.hearts - 1); G.hearts = 1; S.hit('被交易所清零'); } }
   },
   draw(S, c) { const D = S.data;
@@ -2481,11 +2486,11 @@ STG.hw = (() => {
 
   function fx(c, S) {
     const G = S && S.G, h = G && G.hw; if (!h || h.t0 == null) return; sprites();
-    const now = G.t, t = now - h.t0, k = z(S), n = Math.max(0, h.n | 0), until = h.until != null ? h.until : h.t0 + GET, out = h.out != null ? h.out : now >= until ? until : null;
-    if (t < 0 || (out != null && now >= out + GONE && t >= 2.6)) return;
+    const now = G.t, t = now - h.t0, tg = t / 2.5, k = z(S), n = Math.max(0, h.n | 0), until = h.until != null ? h.until : h.t0 + GET, out = h.out != null ? h.out : now >= until ? until : null;
+    if (t < 0 || (out != null && now >= out + GONE && t >= 4.8)) return;
     c.save(); c.textBaseline = 'alphabetic';
     const C = mid(S), sB = big(S), s0 = 2 * k, sH = 1.6 * k, u = Math.max(2, Math.round(3 * k));
-    if (t < GET) {   // 1. the get: dim, flash, rays, the device big in the middle lighting up, the hearts fly in, then it shrinks onto the rider
+    if (tg < GET) { const t = tg;   // 1. the get (2.5x slow): dim, flash, rays, the device big in the middle lighting up, the hearts fly in, then it shrinks onto the rider
       const dim = Math.min(1, t / 0.15) * (1 - clampU((t - 0.95) / 0.25)); c.globalAlpha = 0.42 * dim; c.fillStyle = '#04060a'; c.fillRect(0, 0, S.W, S.H); c.globalAlpha = 1;
       let x, y, s; const P0 = [STG.P.x, STG.P.y];
       if (t < 0.3) { const e = back(t / 0.3), m = eo(t / 0.3); x = P0[0] + (C[0] - P0[0]) * m; y = P0[1] + (C[1] - P0[1]) * m; s = s0 + (sB - s0) * e; }
@@ -2519,8 +2524,8 @@ STG.hw = (() => {
         c.globalAlpha = Math.max(0, 1 - e * 1.15); c.fillStyle = col; c.fillRect(Math.round(ox + dx + Math.cos(a) * v), Math.round(oy + dy + Math.sin(a) * v + e * e * 120 * k), us, us); } }
       c.globalAlpha = 1; for (let i = 0; i < n; i++) { const ts = 0.06 + i * Math.min(0.07, 0.3 / Math.max(1, n)), w = (q * GONE - ts) / 0.45; if (w <= 0 || w >= 1) continue; const e = eo(w), [hx, hy] = arc([ox, oy], hpos(S, i), e, 50 * k); heart(c, S, i, hx, hy, 0.7 + e * 0.3 + (w > 0.85 ? (1 - w) * 2 : 0), 1); }
     }
-    if (t > 0.25 && t < 2.6) {   // the banner: a dark strip with green pixel edges slides in from the left, out to the right
-      const fs = 32, e = eo((t - 0.25) / 0.25), o = ei((t - 2.3) / 0.3); c.font = `${fs}px ${S.font}`; let size = c.measureText(BANNER).width > S.W - 40 ? 16 : fs; if (size !== fs && c.measureText(BANNER).width / 2 > S.W - 24) size = 12;
+    if (t > 0.25 && t < 4.8) {   // the banner: a dark strip with green pixel edges slides in from the left, out to the right
+      const fs = 32, e = eo((t - 0.25) / 0.25), o = ei((t - 4.5) / 0.3); c.font = `${fs}px ${S.font}`; let size = c.measureText(BANNER).width > S.W - 40 ? 16 : fs; if (size !== fs && c.measureText(BANNER).width / 2 > S.W - 24) size = 12;
       const bh = size + 22, by = Math.round(Math.min(S.H - bh - 8, C[1] + sB * H / 2 + 24)), dx = Math.round((e - 1) * S.W + o * S.W);
       c.globalAlpha = 1; c.fillStyle = 'rgba(8,12,18,0.86)'; c.fillRect(dx, by, S.W, bh); c.fillStyle = '#44d62c'; c.fillRect(dx, by, S.W, 3); c.fillRect(dx, by + bh - 3, S.W, 3); c.fillStyle = '#1f7a12'; c.fillRect(dx, by + 3, S.W, 2);
       S.text(c, BANNER, S.W / 2 + dx, by + Math.round(bh / 2 + size * 0.38), { size, fill: '#d8ffe6' });
@@ -6524,7 +6529,7 @@ function drawHUD() {
   const scoreHere = CONFIG.uiScore && !CONFIG.uiCenterHud;
   if (!(STG_ON && FUSE && CONFIG.uiCenterHud)) plate(rx, ry, rw, scoreHere ? 64 : heartBox().rh);
   const pop = Math.max(0, G.heartPop || 0);
-  const inHW = FUSE && G.hw && G.t > G.hw.t0 + 1.0 && !(G.hw.out != null && G.t > G.hw.out + 0.8);   // Niq 2026-12-17: the hearts are in the OneKey Pro 2: the row shows empty until they fly back
+  const inHW = FUSE && G.hw && G.t > G.hw.t0 + 2.5 && !(G.hw.out != null && G.t > G.hw.out + 0.8);   // Niq 2026-12-17: the hearts are in the OneKey Pro 2: the row shows empty until they fly back
   if (HMANY()) { const [hx, hy] = heartPos(0); ornament(hx, hy, G.hearts > 0 && !inHW, (9 + pop * 8) * (MOBILE ? 0.8 : 1), Math.max(0, G.hearts - 1)); ctx.save(); ctx.font = `${MOBILE ? 22 : 28}px ${PIX}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if (FUSE) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(16,18,32,0.94)'; ctx.strokeText('×' + G.hearts, hx + (MOBILE ? 14 : 20), hy + 1); ctx.fillStyle = '#fffaf0'; } else ctx.fillStyle = LIGHT ? '#22304a' : '#fff'; ctx.fillText('×' + G.hearts, hx + (MOBILE ? 14 : 20), hy + 1); ctx.restore(); }
   else for (let i = 0; i < (STG_ON ? STG.maxH() : CONFIG.hearts); i++) { const [hx, hy] = heartPos(i); ornament(hx, hy, i < G.hearts && !inHW, (i === G.hearts - 1 ? 9 + pop * 8 : 9) * (MOBILE ? 0.8 : 1), i); }
   const fill = clamp((G.bank || 0) / CONFIG.coinsPerHeart, 0, 1);
