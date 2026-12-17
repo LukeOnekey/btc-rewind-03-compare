@@ -482,6 +482,12 @@ const EN = {
   '长按保存图片': 'Press and hold to save',
   '右键保存图片': 'Right-click to save',
   '历史继续往前，你的喷气背包先歇了。': 'History kept going. Your jetpack didn\'t.',
+  'Mt.Gox 倒了，你放在交易所的爱心一颗不剩。': 'Mt. Gox went under, and every heart you kept there went with it.',
+  '死因：被交易所清零 · 下次记得把资产转进硬件钱包': 'Cause of death: wiped out by the exchange · next time, move your assets to a hardware wallet',
+  '门头沟要倒了！快拿硬件钱包，把爱心转进去！': 'Mt. Gox is going down! Grab the hardware wallet and move your hearts in!',
+  '被交易所清零': 'Wiped out by the exchange',
+  '拿到 OneKey Pro 2，爱心转进硬件钱包': 'Got a OneKey Pro 2: hearts moved into the hardware wallet',
+  '疯狂开关的提款门': 'Withdrawal doors gone mad',
   '再来一趟': 'Fly again',
   '从本章继续': 'Retry chapter', '从这一关继续': 'Retry stage', '从这一关继续，飞到终点也算通关': 'Stage retries count as a clear', '充值比特币信仰，原地复活': 'Top up your Bitcoin faith: respawn here', '原地复活，飞到终点也算通关': 'Respawned runs still count as a clear', '信仰充值 · 原地复活': 'Faith topped up · back in',
   '分享本局': 'Share',
@@ -1868,7 +1874,8 @@ function buildMap() {
     for (const [g, q] of Q2) g.wq = q.n > q.mv ? Math.max(1, (g.base * q.n - q.mv) / (q.n - q.mv)) : 1;
     const plain = new Set(['hodl', 'c312', 'last']), Wd = new Float64Array(n);   // their drop play is gone in the fusion, so nothing needs the extra seconds
     const CONFIG_UP_SLOW = 0.8, RU = (E.RUSH || []).filter(r => r.up), upAt = (k) => RU.some(r => k <= r.kA && k >= r.kB) || mvs.some(v => v.up && k <= v.kA && k >= v.kB);   // Niq 2026-12-15: the big climbs scroll 20% slower, time for super jumps
-    cell.forEach((c, j) => { const w = 1, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : 1) * (+(SPD.st[c.st] ?? STG.stDef[c.st]) || 1) * (upAt((j + 0.5) / R) ? CONFIG_UP_SLOW : 1); Wd[j] = Math.log(w / Math.max(0.1, x)); });
+    const GOXW = [['2014-02-01', '2014-02-24', 0.1], ['2014-02-24', '2014-05-01', 0.3]].map(([a, b, f]) => { const p = E.kOf(a), q = E.kOf(b); return [Math.min(p, q), Math.max(p, q), f]; }), goxAt = (k) => { for (const [a, b, f] of GOXW) if (k >= a && k <= b) return f; return 1; };   // Niq 2026-12-17: the Mt.Gox collapse plays out slowly: ~3 s to see the warning and grab the wallet, ~3 s of mad doors
+    cell.forEach((c, j) => { const w = 1, x = (+SPD.all || 1) * (c.mv ? +SPD.mv[c.mvN] || 1 : 1) * (+(SPD.st[c.st] ?? STG.stDef[c.st]) || 1) * (upAt((j + 0.5) / R) ? CONFIG_UP_SLOW : 1) * goxAt((j + 0.5) / R); Wd[j] = Math.log(w / Math.max(0.1, x)); });
     for (let pass = 0; pass < 2; pass++) { const r = 2 * R, P = new Float64Array(n + 1); for (let j = 0; j < n; j++) P[j + 1] = P[j] + Wd[j]; for (let j = 0; j < n; j++) { const a = Math.max(0, j - r), b = Math.min(n, j + r + 1); Wd[j] = (P[b] - P[a]) / (b - a); } }   // speed changes ramp over ~2 weeks each side: no sudden stretch
     for (let j = 0; j < n; j++) m[j + 1] = m[j] + Math.exp(Wd[j]) / R;
   }
@@ -2042,7 +2049,7 @@ STG.drawRise = (c, S) => { drawTrail(c, S); const f = S.rise; if (!(f > 0)) retu
   c.fillStyle = 'rgba(255,255,255,0.5)'; for (let i = 0; i < 30; i++) { const h = 50 + (i * 31) % 90, x = (i * 0.618 % 1) * E.VW, y = (t * (1.2 + (i % 4) * 0.25) + i * 173) % (H + 240) - 160; c.fillRect(Math.round(x), Math.round(y), 2, h); } c.restore(); };
 function gainText(c, S) { if (!(S.gainT > 0) || !(S.gain > 0.02)) return; const k = clamp(S.U, 0.8, 1.15), left = STG.P.x > 190, x = STG.P.x - (left ? 92 * k : -100 * k), y = STG.P.y + (left ? 6 : -34); c.globalAlpha = Math.min(1, S.gainT * 2); S.text(c, '+' + Math.round(S.gain * 100).toLocaleString('en-US') + '%', x, y, { size: S.topped ? 48 : 32, fill: '#8ff0c0' }); S.text(c, '$' + (S.gainP < 10 ? S.gainP.toFixed(2) : Math.round(S.gainP).toLocaleString('en-US')), x, y + 30, { size: 16, fill: '#ffd84a' }); c.globalAlpha = 1; }
 // little words that float up where something happened: +1 life, -1 life
-STG.gapAt = (x, R) => { const S = STG.S; if (!S || S.dodging) return null; for (const b of S.obs) if (b.gate && !b.gone && b.x != null && b.t != null && Math.abs(b.x - x) < b.w / 2 + R * 0.35) return b; return null; };   // the gate the rider is inside, if any
+STG.gapAt = (x, R) => { const S = STG.S; if (!S || S.dodging) return null; for (const b of S.obs) if (b.gate && !b.gone && !(b.soft && b.soft()) && b.x != null && b.t != null && Math.abs(b.x - x) < b.w / 2 + R * 0.35) return b; return null; };   // the gate the rider is inside, if any
 STG.floats = []; STG.say1 = (x, y, text, fill) => STG.floats.push({ x, y, text, fill, t0: E.G.t });
 function drawFloats(c, S) { for (const q of STG.floats) { q.t = E.G.t - q.t0; c.globalAlpha = clamp((1.1 - q.t) * 3, 0, 1); S.text(c, q.text, q.x, q.y - 34 - q.t * 46, { size: 32, fill: q.fill }); } STG.floats = STG.floats.filter(q => q.t < 1.1); c.globalAlpha = 1; }
 STG.drawFall = (c, S) => {   // the same map, dropping: the real daily closes as one red line, wind rushing up, a red edge on the screen
@@ -2376,8 +2383,147 @@ const shutters = (S) => (c, x, t, gt, gb, b) => {
   one(t - 4, gt, false); one(gb, b + 4, true); S.spr(c, 'gox/lamp', 2, Math.floor(S.age * 6) % 2, x, t - 12 * z(S), 42 * z(S));
 };
 // once you are through, the door slams shut behind you: the gap snaps closed, the screen jolts, a heavy clang
-STG.reg('gox', { init(S) { const shut = {}; (STG.fuse ? ['2014-03-10', '2014-05-12', '2014-07-14', '2014-09-15', '2014-11-17'].map((d, i) => [S.qd(d), [0.6, 0.4, 0.62, 0.38, 0.58][i]]) : [[5.6, 0.62], [7.2, 0.38], [8.8, 0.62], [10.4, 0.4]]).forEach(([q, c], i) => S.gate({ q: STG.fuse ? q : S.L(q), w: 54 * z(S), c: (t) => c + Math.sin(t * 1.7 + i * 1.5) * 0.05, g: () => shut[i] == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - shut[i]) / 0.11), why: '关上的提款门', draw: shutters(S),
-    pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(STG.fuse ? S.qd('2014-08-14') : S.L(11.4), 0.7, 'red'); } });
+// Niq 2026-12-17: Mt.Gox goes under (24 Feb 2014). Before it, a OneKey Pro 2 floats in the lane: grab it and your hearts move into it,
+// safe from the exchange. At the collapse the withdrawal doors slam open and shut like mad; without the wallet the exchange takes every heart
+// (cause: 被交易所清零). With it you are protected until the madness ends, then the wallet goes and the hearts come back. Visuals: STG.hw (pick, fx)
+const GOX = {
+  init(S) { const D = S.data, k = z(S); D.pq = S.qd('2014-02-17'); D.q0 = S.qd('2014-02-24'); D.q1 = S.qd('2014-05-01');
+    const prot = () => { const h = S.G.hw; return !!(h && !h.out); };
+    for (let i = 0, n = 6; i < n; i++) { const q = D.q0 + 0.35 + (D.q1 - D.q0 - 0.6) * i / (n - 1), c = i % 2 ? 0.36 : 0.64;   // the mad doors: open and shut ~3 times a second
+      S.gate({ q, w: 54 * k, c, soft: prot, g: () => 0.29 * Math.max(0.06, Math.abs(Math.sin(S.age * 9 + i * 1.3))), why: '疯狂开关的提款门', draw: shutters(S) }); }
+    STG.onRevive = () => { if (STG.S === S && S.q > D.q0 - 0.2 && S.q < D.q1) GOX.grab(S, true); };
+  },
+  grab(S, quiet) { const D = S.data, G = S.G; if (G.hw && !G.hw.out) return; D.got = true;
+    G.hw = { t0: G.t, until: G.t + Math.max(0.5, D.q1 - S.q), n: G.hearts };
+    if (!quiet) { S.sfx('coin'); S.tone(880, 0.12, 'square', 0.05); S.tone(1320, 0.18, 'square', 0.04); S.buzz(30); } },
+  update(S, dt) { const D = S.data, G = S.G, P = S.P;
+    if (!D.told) { D.told = true; D.later = STG.queue.filter(x => !/提款门要关了/.test(x.text)); STG.queue.length = 0;   // the warning first; the history line waits for the collapse
+      S.say('举牌讨钱的用户', '门头沟要倒了！快拿硬件钱包，把爱心转进去！', 2.6); STG.dlg = STG.queue.shift(); }
+    if (!D.got && !D.miss) { const x = S.xq(D.pq), l = S.ln(D.pq), y = (l.y0 + l.y1) / 2;   // generous: anywhere near it in the lane
+      if (Math.abs(x - P.x) < 46 * z(S) && Math.abs(y - P.y) < Math.max(70 * z(S), (l.y1 - l.y0) * 0.32)) GOX.grab(S); else if (x < P.x - 60) D.miss = true; }
+    const h = G.hw; if (h && !h.out) { h.until = G.t + Math.max(0, D.q1 - S.q); G.inv = Math.max(G.inv || 0, 0.15); if (S.q >= D.q1) { h.out = G.t; h.until = G.t; } }
+    if (!D.wiped && S.q >= D.q0) { D.wiped = true; if (D.later) STG.queue.push(...D.later); S.G.shake = 0.6; STG.quake = Math.max(STG.quake || 0, 0.8); S.tone(55, 0.8, 'sawtooth', 0.09);
+      if (!(h && !h.out) && !S.CONFIG.infiniteHearts) { G.inv = 0; G.safe = false; G.rekts = (G.rekts || 0) + Math.max(0, G.hearts - 1); G.hearts = 1; S.hit('被交易所清零'); } }
+  },
+  draw(S, c) { const D = S.data;
+    if (!D.got && !D.miss) { const x = S.xq(D.pq), l = S.ln(D.pq), y = (l.y0 + l.y1) / 2; const yy = S.lerp(S.area.y0 - 80, y, S.clamp(S.age / 0.6, 0, 1)); if (x > -80 && x < S.W + 80) { if (STG.hw) STG.hw.pick(c, x, yy, S.age, z(S)); else { c.fillStyle = '#111'; c.fillRect(x - 22, yy - 32, 44, 64); c.fillStyle = '#3ddc84'; c.fillRect(x - 17, yy - 26, 34, 44); } } }
+  },
+};
+// ---- OneKey Pro 2 (Mt.Gox): the pick-up in the lane, the get animation, the guard around the rider, the break-up. Only reads E.G.hw = { t0, until, n, out }; draws nothing without it
+STG.hw = (() => {
+  const W = 23, H = 32, GET = 1.2, GONE = 0.8, SX = 3, SY = 3, SW = 17, SH = 23;   // the device in cells; the touchscreen is SW x SH cells at (SX, SY)
+  const hr = (i) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+  const eo = (x) => 1 - Math.pow(1 - clampU(x), 3), ei = (x) => Math.pow(clampU(x), 3), clampU = (x) => Math.max(0, Math.min(1, x));
+  const back = (x) => { x = clampU(x); const s = 1.7; return 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2); };
+  const BTC = ['..#.#..', '.#####.', '..#...#', '..#...#', '..####.', '..#...#', '..#...#', '.#####.', '..#.#..'];
+  const TICK = ['......#', '.....##', '#...##.', '##.##..', '.###...', '..#....'];
+  const HRT = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+  const DIG = { 0: '###,#.#,#.#,#.#,###', 1: '.#.,##.,.#.,.#.,###', 2: '###,..#,###,#..,###', 3: '###,..#,###,..#,###', 4: '#.#,#.#,###,..#,..#', 5: '###,#..,###,..#,###', 6: '###,#..,###,#.#,###', 7: '###,..#,..#,..#,..#', 8: '###,#.#,###,#.#,###', 9: '###,#.#,###,..#,###', x: '...,#.#,.#.,#.#,...' };
+  const cells = (g, rows, x0, y0, col) => { g.fillStyle = col; rows.forEach((r, j) => [...r].forEach((v, i) => { if (v === '#') g.fillRect(x0 + i, y0 + j, 1, 1); })); };
+  const R = (g, col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  function body(g) {   // slim black card: rounded dark outline, soft top-left edge light, a side key, the glass bezel, a small green "1" in the chin
+    R(g, '#07080b', 2, 0, W - 4, H); R(g, '#07080b', 1, 1, W - 2, H - 2); R(g, '#07080b', 0, 2, W, H - 4);
+    R(g, '#23262e', 2, 1, W - 4, H - 2); R(g, '#23262e', 1, 2, W - 2, H - 4);
+    R(g, '#525968', 2, 1, W - 5, 1); R(g, '#525968', 1, 2, 1, H - 5); R(g, '#14161b', W - 2, 3, 1, H - 5); R(g, '#14161b', 3, H - 2, W - 5, 1);
+    R(g, '#6a7080', W - 1, 6, 1, 4); R(g, '#0a0b0e', SX - 1, SY - 1, SW + 2, SH + 2);
+    R(g, '#44d62c', 10, 27, 2, 1); R(g, '#44d62c', 11, 28, 1, 1); R(g, '#44d62c', 10, 29, 3, 1);
+  }
+  function glass(g, lit) {   // screen background; lit = a soft green glow from the top, else switched off
+    for (let j = 0; j < SH; j++) R(g, lit ? (j < 6 ? '#134a31' : j < 14 ? '#0f3b28' : '#0b2c1e') : '#05070a', SX, SY + j, SW, 1);
+    g.fillStyle = lit ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.06)'; for (let j = 0; j < 6; j++) g.fillRect(SX + SW - 6 + j, SY + j, 2, 1);   // a glint on the glass
+  }
+  function make(draw) { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); body(g); draw(g); return cv; }
+  let OFF = null, ON = null, BITS = null, RIM = null; const HOV = {};
+  const sprites = () => { if (ON) return; OFF = make((g) => glass(g, false));
+    ON = make((g) => { glass(g, true); R(g, '#3ee07a', SX + 1, SY + 1, 2, 1); R(g, '#7fb8a0', SX + SW - 4, SY + 1, 3, 1);   // a status bar
+      cells(g, BTC, SX + 5, SY + 5, '#5a2c00'); cells(g, BTC, SX + 5, SY + 4, '#f7931a'); cells(g, TICK, SX + 5, SY + 15, '#0a5a2a'); cells(g, TICK, SX + 5, SY + 14, '#4dff8f'); });
+    RIM = document.createElement('canvas'); RIM.width = W + 2; RIM.height = H + 2; { const g = RIM.getContext('2d'); for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2], [0, 0], [2, 0], [0, 2], [2, 2]]) g.drawImage(ON, dx, dy); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#d8ffe6'; g.fillRect(0, 0, W + 2, H + 2); }   // a light sticker edge, one cell wide, so the black device reads on the night scene
+    const d = ON.getContext('2d').getImageData(0, 0, W, H).data; BITS = [];   // every cell, for the break-up
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const p = (j * W + i) * 4; if (d[p + 3] > 0) BITS.push([i, j, `rgb(${d[p]},${d[p + 1]},${d[p + 2]})`]); } };
+  function guardScreen(n, f, warn) {   // the screen while guarding: a heart, ×n, and the time left as a bar
+    const key = n + '|' + Math.round(f * 13) + '|' + warn; if (HOV[key]) return HOV[key]; if (Object.keys(HOV).length > 60) for (const q in HOV) delete HOV[q];
+    return HOV[key] = make((g) => { glass(g, true); cells(g, HRT, SX + 5, SY + 4, '#7a0f22'); cells(g, HRT, SX + 5, SY + 3, '#ff3d5a'); R(g, '#ffd0d6', SX + 6, SY + 4, 1, 1);
+      const s = String(Math.max(0, Math.min(99, n | 0))), w = 4 + s.length * 4 - 1, x0 = SX + Math.floor((SW - w) / 2), dig = (ch, x, col) => cells(g, DIG[ch].split(','), x, SY + 11, col);
+      dig('x', x0, '#bff5d3'); [...s].forEach((ch, i) => { dig(ch, x0 + 4 + i * 4 + 1, '#0a2a1a'); dig(ch, x0 + 4 + i * 4, '#f2fff6'); });
+      R(g, '#2d5a45', SX + 2, SY + 18, 13, 3); R(g, '#06140d', SX + 3, SY + 19, 11, 1); const m = Math.round(11 * clampU(f)); if (m) R(g, warn ? '#ffb02e' : '#4dff8f', SX + 3, SY + 19, m, 1); }); }
+  const blit = (c, cv, x, y, s, a = 1) => { const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s)); c.save(); c.globalAlpha *= a; c.imageSmoothingEnabled = false; c.drawImage(cv, Math.round(x - w / 2), Math.round(y - h / 2), w, h); c.restore(); };
+  const dev = (c, cv, x, y, s, a = 1) => { const w = Math.round(W * s), hh = Math.round(H * s), q = Math.max(1, Math.round(s)); c.save(); c.globalAlpha *= a; c.imageSmoothingEnabled = false; c.drawImage(RIM, Math.round(x - w / 2) - q, Math.round(y - hh / 2) - q, w + 2 * q, hh + 2 * q); c.restore(); blit(c, cv, x, y, s, a); };   // with the light sticker edge
+  const spark = (c, x, y, u, col, a) => { if (a <= 0) return; const a0 = c.globalAlpha; c.globalAlpha = a0 * a; c.fillStyle = col; x = Math.round(x); y = Math.round(y); c.fillRect(x - u / 2, y - u / 2, u, u); c.fillRect(x - u * 1.5, y - u / 2, u, u); c.fillRect(x + u / 2, y - u / 2, u, u); c.fillRect(x - u / 2, y - u * 1.5, u, u); c.fillRect(x - u / 2, y + u / 2, u, u); c.globalAlpha = a0; };
+  const ring = (c, x, y, r, u, col, a, dash, spin) => {   // a circle of square cells on the pixel grid
+    if (a <= 0 || r < 2) return; const n = Math.max(8, Math.round(2 * Math.PI * r / u)), a0 = c.globalAlpha; c.globalAlpha = a0 * Math.min(1, a); c.fillStyle = col; x = Math.round(x); y = Math.round(y);
+    for (let i = 0; i < n; i++) { if (dash && (i + Math.floor(spin || 0)) % dash === 0) continue; const t = i / n * Math.PI * 2; c.fillRect(x + Math.round(Math.cos(t) * r / u) * u - u / 2, y + Math.round(Math.sin(t) * r / u) * u - u / 2, u, u); } c.globalAlpha = a0; };
+  const hpos = (S, i) => { if (STG.heartPos) return STG.heartPos(i);   // game.js heartPos if it is handed over; else the same sums
+    const m = S.mobile, many = STG.maxH() > 7, n = many ? 3 : STG.maxH(), gap = m ? 16 : 24, rw = n * gap + (m ? 10 : 16), rh = m ? 28 : 34, mid = S.CONFIG && S.CONFIG.uiCenterHud !== false;
+    const rx = mid ? S.W / 2 - rw / 2 : S.W - rw - 12, ry = mid ? (S.G.hudScore || 110) : (m ? 60 : 56); return [rx + rw / 2 + ((many ? 0 : Math.min(i, n - 1)) - (n - 1) / 2) * gap, ry + rh / 2]; };
+  const heart = (c, S, i, x, y, sc, a) => { const p = STG.heartPic && STG.heartPic(STG.slots[i] || 'red'); if (!p || a <= 0) return; const h = 9 * (S.mobile ? 0.8 : 1) * 2.5 * sc, w = h * p.width / p.height; c.save(); c.globalAlpha = a; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(p, x - w / 2, y - h / 2, w, h); c.restore(); };
+  const arc = (a, b, u, lift) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - Math.sin(u * Math.PI) * lift];
+  const hov = (S, now) => { const P = STG.P, k = z(S), a = -0.8 + Math.sin(now * 1.4) * 0.22, r = (S.R || 18) + 40 * k; return [P.x + Math.cos(a) * r, P.y + Math.sin(a) * r + Math.sin(now * 3.1) * 3 * k]; };
+  const big = (S) => Math.max(4, Math.floor(Math.min(S.H * 0.34 / H, S.W * 0.42 / W))), mid = (S) => [S.W / 2, Math.round(S.H * 0.42)];
+  const BANNER = '拿到 OneKey Pro 2，爱心转进硬件钱包';
+
+  function pick(c, x, y, t, k) {   // the floating pick-up, about 46 x 64 at k = 1
+    sprites(); k = k || 1; const u = Math.max(2, Math.round(3 * k)), yy = y + Math.sin(t * 2.6) * 4 * k, p = (Math.sin(t * 4) + 1) / 2, ping = (t * 0.9) % 1;
+    c.save(); const g = c.createRadialGradient(x, yy, 6 * k, x, yy, 58 * k); g.addColorStop(0, `rgba(120,255,160,${0.38 + p * 0.14})`); g.addColorStop(1, 'rgba(68,214,44,0)'); c.fillStyle = g; c.fillRect(x - 60 * k, yy - 60 * k, 120 * k, 120 * k);
+    ring(c, x, yy, (42 + p * 4) * k, u, '#7dffa8', 0.55 + p * 0.3, 0, 0); ring(c, x, yy, (34 + ping * 34) * k, u, '#d8ffe6', (1 - ping) * 0.6, 3, 0);
+    dev(c, ON, x, yy, 2 * k);
+    for (let i = 0; i < 4; i++) { const a = i * 1.7 + t * 0.6, tw = Math.sin(t * 5 + i * 2.1); spark(c, x + Math.cos(a) * 38 * k, yy + Math.sin(a) * 44 * k, Math.max(2, Math.round(2 * k)), i % 2 ? '#fff6c0' : '#d8ffe6', tw > 0.2 ? tw : 0); }
+    c.restore();
+  }
+
+  function fx(c, S) {
+    const G = S && S.G, h = G && G.hw; if (!h || h.t0 == null) return; sprites();
+    const now = G.t, t = now - h.t0, k = z(S), n = Math.max(0, h.n | 0), until = h.until != null ? h.until : h.t0 + GET, out = h.out != null ? h.out : now >= until ? until : null;
+    if (t < 0 || (out != null && now >= out + GONE && t >= 2.6)) return;
+    c.save(); c.textBaseline = 'alphabetic';
+    const C = mid(S), sB = big(S), s0 = 2 * k, sH = 1.6 * k, u = Math.max(2, Math.round(3 * k));
+    if (t < GET) {   // 1. the get: dim, flash, rays, the device big in the middle lighting up, the hearts fly in, then it shrinks onto the rider
+      const dim = Math.min(1, t / 0.15) * (1 - clampU((t - 0.95) / 0.25)); c.globalAlpha = 0.42 * dim; c.fillStyle = '#04060a'; c.fillRect(0, 0, S.W, S.H); c.globalAlpha = 1;
+      let x, y, s; const P0 = [STG.P.x, STG.P.y];
+      if (t < 0.3) { const e = back(t / 0.3), m = eo(t / 0.3); x = P0[0] + (C[0] - P0[0]) * m; y = P0[1] + (C[1] - P0[1]) * m; s = s0 + (sB - s0) * e; }
+      else if (t < 0.85) { x = C[0]; y = C[1] + Math.sin((t - 0.3) * 9) * 3; s = sB; }
+      else { const e = ei((t - 0.85) / 0.35), T = hov(S, now); x = C[0] + (T[0] - C[0]) * e; y = C[1] + (T[1] - C[1]) * e; s = sB + (sH - sB) * e; }
+      const ra = clampU((t - 0.1) / 0.2) * (1 - clampU((t - 0.8) / 0.3));   // rays turning behind it
+      if (ra > 0) { const L = Math.hypot(S.W, S.H) * 0.6, n0 = 14; for (let i = 0; i < n0; i++) { const a0 = i / n0 * Math.PI * 2 + t * 0.9, w = Math.PI / n0 * (i % 2 ? 0.22 : 0.38); c.globalAlpha = ra * (i % 2 ? 0.10 : 0.16); c.fillStyle = i % 2 ? '#fff2a8' : '#9dffbe'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a0 - w) * L, y + Math.sin(a0 - w) * L); c.lineTo(x + Math.cos(a0 + w) * L, y + Math.sin(a0 + w) * L); c.closePath(); c.fill(); } c.globalAlpha = 1;
+        const gl = c.createRadialGradient(x, y, 10, x, y, sB * H * 0.75); gl.addColorStop(0, `rgba(160,255,190,${0.5 * ra})`); gl.addColorStop(1, 'rgba(68,214,44,0)'); c.fillStyle = gl; c.fillRect(x - sB * H, y - sB * H, sB * H * 2, sB * H * 2); }
+      if (t > 0.28) for (let i = 0; i < 30; i++) { const q = clampU((t - 0.28 - hr(i) * 0.08) / 0.75); if (q <= 0 || q >= 1) continue; const a = hr(i + 50) * Math.PI * 2, v = (0.35 + hr(i + 90) * 0.65) * Math.min(S.W, S.H) * 0.55, d = v * eo(q), us = Math.max(3, Math.round((3 + hr(i + 7) * 5) * k));
+        c.globalAlpha = 1 - q; c.fillStyle = ['#44d62c', '#b8ffcf', '#ffffff', '#ffe27a'][i % 4]; c.fillRect(Math.round(C[0] + Math.cos(a) * d), Math.round(C[1] + Math.sin(a) * d), us, us); }
+      c.globalAlpha = 1; blit(c, OFF, x, y, s); blit(c, ON, x, y, s, clampU((t - 0.3) / 0.15));
+      if (t > 0.3 && t < 0.5) { const fl = 1 - (t - 0.3) / 0.2, w = Math.round(SW * s), hh = Math.round(SH * s); c.globalAlpha = fl * 0.9; c.fillStyle = '#eafff0'; c.fillRect(Math.round(x - W * s / 2 + SX * s), Math.round(y - H * s / 2 + SY * s), w, hh); c.globalAlpha = 1; }
+      if (t > 0.28 && t < 0.42) { c.globalAlpha = 0.35 * (1 - (t - 0.28) / 0.14); c.fillStyle = '#ffffff'; c.fillRect(0, 0, S.W, S.H); c.globalAlpha = 1; }
+      for (let i = 0; i < n; i++) { const ts = 0.36 + i * Math.min(0.09, 0.36 / Math.max(1, n)), q = (t - ts) / 0.36; if (q <= 0) { heart(c, S, i, ...hpos(S, i), 1, 0); continue; } if (q >= 1) continue;   // the HUD hearts arc into the screen
+        const e = eo(q), [hx, hy] = arc(hpos(S, i), [x, y], e, 60 * k); heart(c, S, i, hx, hy, 1.4 - e * 0.7, 1 - Math.max(0, q - 0.85) / 0.15);
+        if (q > 0.85) ring(c, x, y, (W * s * 0.4) * (1 + (q - 0.85) * 3), u, '#ffd0d6', (1 - q) * 5, 0, 0); }
+    }
+    const live = t >= GET && now < until && (out == null || now < out);
+    if (live) {   // 2. guarding: a green pixel ring around the rider, the device hovering by him, hearts and time left on its screen
+      const P = STG.P, left = until - now, f = clampU(left / Math.max(0.1, until - h.t0 - GET)), warn = left < 1, bl = warn && Math.floor(left * 8) % 2 === 0 ? 0.35 : 1, grow = eo((t - GET) / 0.25), r = ((S.R || 18) + 16 * k) * grow, pl = (Math.sin(now * 5) + 1) / 2;
+      const g = c.createRadialGradient(P.x, P.y, r * 0.3, P.x, P.y, r + 6 * k); g.addColorStop(0, 'rgba(68,214,44,0)'); g.addColorStop(0.75, `rgba(68,214,44,${0.16 * bl})`); g.addColorStop(1, `rgba(120,255,160,${0.3 * bl})`); c.fillStyle = g; c.beginPath(); c.arc(P.x, P.y, r + 6 * k, 0, 7); c.fill();
+      ring(c, P.x, P.y, r, u, '#5dff9a', (0.6 + pl * 0.3) * bl, 5, now * 10); ring(c, P.x, P.y, r + u, u, '#1f7a12', 0.35 * bl, 0, 0); c.globalAlpha = 1;
+      const [x, y] = hov(S, now); dev(c, guardScreen(n, f, warn), x, y, sH, bl);
+      if (t < GET + 0.25) { const q = (t - GET) / 0.25; ring(c, x, y, (8 + q * 26) * k, u, '#d8ffe6', 1 - q, 0, 0); }
+    }
+    if (out != null && now >= out && now < out + GONE) {   // 3. gone: a white flash, the device falls apart into its own pixels, the hearts fly home
+      const q = (now - out) / GONE, [ox, oy] = hov(S, out), cs = sH, P = STG.P;
+      ring(c, P.x, P.y, ((S.R || 18) + 16 * k) * (1 + q * 0.6), u, '#5dff9a', 0.7 * (1 - clampU(q / 0.35)), 5, now * 10);
+      if (q < 0.12) { dev(c, ON, ox, oy, cs); c.globalAlpha = 0.8 * (1 - q / 0.12); c.fillStyle = '#ffffff'; c.fillRect(Math.round(ox - W * cs / 2), Math.round(oy - H * cs / 2), Math.round(W * cs), Math.round(H * cs)); }
+      else { const e = (q - 0.12) / 0.88, us = Math.max(1, Math.round(cs)) + 1; for (let i = 0; i < BITS.length; i++) { const [bx, by, col] = BITS[i], dx = (bx - W / 2) * cs, dy = (by - H / 2) * cs, a = Math.atan2(dy, dx) + (hr(i) - 0.5), v = (40 + hr(i + 300) * 140) * k * e;
+        c.globalAlpha = Math.max(0, 1 - e * 1.15); c.fillStyle = col; c.fillRect(Math.round(ox + dx + Math.cos(a) * v), Math.round(oy + dy + Math.sin(a) * v + e * e * 120 * k), us, us); } }
+      c.globalAlpha = 1; for (let i = 0; i < n; i++) { const ts = 0.06 + i * Math.min(0.07, 0.3 / Math.max(1, n)), w = (q * GONE - ts) / 0.45; if (w <= 0 || w >= 1) continue; const e = eo(w), [hx, hy] = arc([ox, oy], hpos(S, i), e, 50 * k); heart(c, S, i, hx, hy, 0.7 + e * 0.3 + (w > 0.85 ? (1 - w) * 2 : 0), 1); }
+    }
+    if (t > 0.25 && t < 2.6) {   // the banner: a dark strip with green pixel edges slides in from the left, out to the right
+      const fs = 32, e = eo((t - 0.25) / 0.25), o = ei((t - 2.3) / 0.3); c.font = `${fs}px ${S.font}`; let size = c.measureText(BANNER).width > S.W - 40 ? 16 : fs; if (size !== fs && c.measureText(BANNER).width / 2 > S.W - 24) size = 12;
+      const bh = size + 22, by = Math.round(Math.min(S.H - bh - 8, C[1] + sB * H / 2 + 24)), dx = Math.round((e - 1) * S.W + o * S.W);
+      c.globalAlpha = 1; c.fillStyle = 'rgba(8,12,18,0.86)'; c.fillRect(dx, by, S.W, bh); c.fillStyle = '#44d62c'; c.fillRect(dx, by, S.W, 3); c.fillRect(dx, by + bh - 3, S.W, 3); c.fillStyle = '#1f7a12'; c.fillRect(dx, by + 3, S.W, 2);
+      S.text(c, BANNER, S.W / 2 + dx, by + Math.round(bh / 2 + size * 0.38), { size, fill: '#d8ffe6' });
+    }
+    c.restore();
+  }
+  return { pick, fx };
+})();
+STG.reg('gox', { init(S) { const shut = {}; (STG.fuse ? ['2014-03-10', '2014-05-12', '2014-07-14', '2014-09-15', '2014-11-17'].map((d, i) => [S.qd(d), [0.6, 0.4, 0.62, 0.38, 0.58][i]]) : [[5.6, 0.62], [7.2, 0.38], [8.8, 0.62], [10.4, 0.4]]).forEach(([q, c], i) => S.gate({ q: STG.fuse ? q : S.L(q), w: 54 * z(S), soft: () => !!(S.G.hw && !S.G.hw.out), c: (t) => c + Math.sin(t * 1.7 + i * 1.5) * 0.05, g: () => shut[i] == null ? 0.29 : 0.29 * Math.max(0, 1 - (S.age - shut[i]) / 0.11), why: '关上的提款门', draw: shutters(S),
+    pass: (b) => { shut[i] = S.age; STG.quake = Math.max(STG.quake || 0, 0.45); S.buzz(60); S.tone(82, 0.35, 'square', 0.09); S.tone(55, 0.5, 'sawtooth', 0.07); S.burst(b.x, (b.t + b.b) / 2, '#c9c2b0', 26, 320); } })); S.heart(STG.fuse ? S.qd('2014-08-14') : S.L(11.4), 0.7, 'red'); if (STG.fuse) GOX.init(S); },
+  update(S, dt) { if (STG.fuse) GOX.update(S, dt); },
+  draw(S, c) { if (STG.fuse) GOX.draw(S, c); } });
 
 // 2017: the lane opens, worthless coins rain down; on 4 September one stamp ends it
 const RAIN = [[2, '漏气的归零币'], [4, '漏气的归零币'], [5, '漏气的归零币'], [0, '归零币的白皮书'], [2, '漏气的归零币'], [3, '归零币的火箭']];
@@ -3287,6 +3433,10 @@ function gameOver() {
   const c = realClose(dayMs(G.s));
   document.getElementById('overSub').textContent = _t('你停在了 {d}', { d: dateAt(G.s) }) + (c ? _t(' · 当天收盘 {p}', { p: fmtPrice(c) }) : '');
   document.getElementById('overStats').innerHTML = statsHTML();
+  { const ti = document.getElementById('overTitle'), sb = document.getElementById('overSub'), gox = FUSE && (G.lastHit || {}).why === '被交易所清零';   // Niq 2026-12-17: the Mt.Gox wipe says so
+    if (ti.dataset.d == null) ti.dataset.d = ti.textContent;
+    ti.textContent = gox ? _t('Mt.Gox 倒了，你放在交易所的爱心一颗不剩。') : _t(ti.dataset.d);
+    if (gox) { sb.textContent = _t('死因：被交易所清零 · 下次记得把资产转进硬件钱包'); sb.hidden = false; } else sb.hidden = true; }
   showRekt(); emit('over', { cause: (G.lastHit || {}).why || '' });
   setTimeout(() => { G.cardAt = performance.now(); show('overOv'); }, 1100);
 }
@@ -3534,6 +3684,7 @@ function hdropWhite(kind) {   // white silhouette for the HUD flash
   const c = document.createElement('canvas'); c.width = 19; c.height = 17; const g = c.getContext('2d'); g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, 19, 17);
   return HDROP.wh[kind] = c;
 }
+STG.heartPos = (i) => heartPos(i);
 function heartDrop() {   // called from hurt() right after a heart is taken
   if (!(FUSE && STG_ON) || !STG.heartPic) return;
   let kind = STG.slots[G.hearts] || 'red'; if (kind !== 'red' && STG.heartPic(kind) === STG.heartPic('red')) kind = 'red';   // its picture not loaded yet: the plain heart
@@ -3877,7 +4028,7 @@ function renderWorld() {
 function renderOverlay() {
   // (the old era-change scanline — a white bar sweeping down — is gone: the scenes themselves now blend softly, see v6Wipe)
   if (STG_ON) STG.drawDark(ctx);
-  if (G.phase !== 'title') { const dk = STG_ON ? STG.dark() : 0; if (dk < 0.5) drawHUD(); } drawHeartFlash(); if (STG_ON) { STG.drawStop(ctx); STG.drawDialog(ctx); }
+  if (G.phase !== 'title') { const dk = STG_ON ? STG.dark() : 0; if (dk < 0.5) drawHUD(); } drawHeartFlash(); if (STG_ON) { STG.drawStop(ctx); STG.drawDialog(ctx); } if (STG_ON && STG.hw && STG.S) STG.hw.fx(ctx, STG.S);   // the OneKey Pro 2 (Mt.Gox): get animation, guard, break-up
   for (const p of G.ui || []) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = '#ff4d61'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
   if (G.flash > 0) { const g = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); g.addColorStop(0, 'rgba(232,71,91,0)'); g.addColorStop(1, `rgba(232,71,91,${G.flash * 1.2})`); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
@@ -6364,8 +6515,9 @@ function drawHUD() {
   const scoreHere = CONFIG.uiScore && !CONFIG.uiCenterHud;
   if (!(STG_ON && FUSE && CONFIG.uiCenterHud)) plate(rx, ry, rw, scoreHere ? 64 : heartBox().rh);
   const pop = Math.max(0, G.heartPop || 0);
-  if (HMANY()) { const [hx, hy] = heartPos(0); ornament(hx, hy, G.hearts > 0, (9 + pop * 8) * (MOBILE ? 0.8 : 1), Math.max(0, G.hearts - 1)); ctx.save(); ctx.font = `${MOBILE ? 22 : 28}px ${PIX}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if (FUSE) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(16,18,32,0.94)'; ctx.strokeText('×' + G.hearts, hx + (MOBILE ? 14 : 20), hy + 1); ctx.fillStyle = '#fffaf0'; } else ctx.fillStyle = LIGHT ? '#22304a' : '#fff'; ctx.fillText('×' + G.hearts, hx + (MOBILE ? 14 : 20), hy + 1); ctx.restore(); }
-  else for (let i = 0; i < (STG_ON ? STG.maxH() : CONFIG.hearts); i++) { const [hx, hy] = heartPos(i); ornament(hx, hy, i < G.hearts, (i === G.hearts - 1 ? 9 + pop * 8 : 9) * (MOBILE ? 0.8 : 1), i); }
+  const inHW = FUSE && G.hw && G.t > G.hw.t0 + 1.0 && !(G.hw.out != null && G.t > G.hw.out + 0.8);   // Niq 2026-12-17: the hearts are in the OneKey Pro 2: the row shows empty until they fly back
+  if (HMANY()) { const [hx, hy] = heartPos(0); ornament(hx, hy, G.hearts > 0 && !inHW, (9 + pop * 8) * (MOBILE ? 0.8 : 1), Math.max(0, G.hearts - 1)); ctx.save(); ctx.font = `${MOBILE ? 22 : 28}px ${PIX}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if (FUSE) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(16,18,32,0.94)'; ctx.strokeText('×' + G.hearts, hx + (MOBILE ? 14 : 20), hy + 1); ctx.fillStyle = '#fffaf0'; } else ctx.fillStyle = LIGHT ? '#22304a' : '#fff'; ctx.fillText('×' + G.hearts, hx + (MOBILE ? 14 : 20), hy + 1); ctx.restore(); }
+  else for (let i = 0; i < (STG_ON ? STG.maxH() : CONFIG.hearts); i++) { const [hx, hy] = heartPos(i); ornament(hx, hy, i < G.hearts && !inHW, (i === G.hearts - 1 ? 9 + pop * 8 : 9) * (MOBILE ? 0.8 : 1), i); }
   const fill = clamp((G.bank || 0) / CONFIG.coinsPerHeart, 0, 1);
   if (fill >= 0.5 && G.hearts < CONFIG.hearts) { ctx.fillStyle = `rgba(${P.grid},0.15)`; ctx.fillRect(rx + 14, ry + 38, rw - 28, 3); ctx.fillStyle = '#e0a21b'; ctx.fillRect(rx + 14, ry + 38, (rw - 28) * fill, 3); }
   if (scoreHere) { ctx.textAlign = 'right'; ctx.fillStyle = P.gold; ctx.font = `700 18px ${PIX}`; ctx.fillText(String(G.score), rx + rw - 14, ry + 58);
@@ -6884,6 +7036,7 @@ function revive() {
   if (STG.P) { STG.P.y = yOf(G.pL); STG.P.vy = 0; } G.reviveT = 1.4; G.flash = 0.6; G.superFx = 0.7; G.heartPop = 1;
   const y = yOf(G.pL); for (const c of ['#ffd84a', '#f7931a', '#fff3c4']) burst(PX, y, c, 40, 520); sfx('win'); buzz(40);
   if (STG.say1) STG.say1(PX, y - 40, _t('信仰充值 · 原地复活'), '#ffd84a');
+  if (STG_ON && STG.onRevive) STG.onRevive();
   emit('continue'); G.phase = 'play'; G.ready = CONFIG.readyResume; document.getElementById('pauseBtn').hidden = false;
 }
 function drawReviveFx() {   // a pillar of gold light comes down onto the rider, a ring spreads out, ₿ signs float up
