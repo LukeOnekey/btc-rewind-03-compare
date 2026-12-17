@@ -2026,6 +2026,7 @@ function things(S, dt) {
       if (!STG.fuse && !b.hit && Math.abs(dx) < b.w / 2 + R * 0.35 && (P.y - R * 0.55 < b.t || P.y + R * 0.55 > b.b)) { b.hit = true; S.hit(b.why); }   // fusion: gates are solid, handled with the lane's walls (STG.gapAt)
       if (!b.past && dx < -b.w / 2 - R * 0.4) { b.past = true; if (!b.hit) E.sfx('gate'); if (b.pass) b.pass(b); } continue; }   // the door shuts behind you even if you scraped it (Niq 2026-12-15)
     b.y = l.y1 - c(b.f) * h + (b.dy || 0);
+    if (b.tut) { if (!b.bumped && Math.abs(P.x - b.x) < b.w / 2 + R * 0.45 && Math.abs(P.y - b.y) < b.h / 2 + R * 0.45) { b.bumped = true; G.flash = 0.35; G.shake = Math.max(G.shake || 0, 0.35); S.buzz(40); S.sfx('hurt'); } continue; }   // the tutorial's boxes (Niq 2026-12-18): fly through them with a red flash and a shake; pushing out could pin you against the lane's edge
     if (b.solid) { const hw = b.w / 2 + R * 0.45, hh = b.h / 2 + R * 0.45, dy = P.y - b.y; if (Math.abs(P.x - b.x) < hw && Math.abs(dy) < hh) { const up = dy < 0, ny = up ? b.y - hh : b.y + hh;   // fusion (Niq 2026-12-15): a box you bump off, like the lane's lines
       G.pL = E.Lof(ny); P.y = ny; G.vy = up ? -E.CONFIG.flap * 0.6 * E.PHYS : 160 * E.PHYS; if (!(b.bump > S.age)) { b.bump = S.age + 0.6; if (b.tut) { G.flash = 0.35; G.shake = Math.max(G.shake || 0, 0.35); S.buzz(40); S.sfx('hurt'); } else S.hit(b.why); } } continue; }   // the tutorial's boxes (Niq 2026-12-17): a red flash and a shake, no heart lost
     if (b.got || (!b.why && !b.get)) continue;
