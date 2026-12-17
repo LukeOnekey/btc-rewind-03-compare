@@ -1810,7 +1810,7 @@ STG.dark = () => STG.on && STG.S && E.G.phase === 'play' ? clamp(STG.S.dark || 0
 STG.begin = (i, retry) => {   // a new run (i = 0) or "from this stage" after a loss
   if (!retry) { STG.tail = []; STG.slots = ['red', 'red', 'red']; STG.snap = null; }
   else if (STG.snap && STG.snap.i === i) { STG.tail = STG.snap.tail.map(t => ({ ...t })); STG.slots = [...STG.snap.slots]; }   // what was won or lost inside this stage is played again, not kept
-  E.G.hearts = STG.slots.length; STG.stop = null; STG.P = { x: E.PX, y: E.yOf(E.G.pL), vx: 0, vy: 0 }; STG.queue = []; STG.dlg = null; STG.halves = []; STG.ox = 0; STG.held = false; STG.grace = 0; STG.quake = STG.slowT = STG.lockT = STG.thrust = 0; STG.trail = []; STG.floats = []; enter(i, retry);
+  E.G.hearts = STG.slots.length; STG.stop = null; STG.P = { x: E.PX, y: E.yOf(E.G.pL), vx: 0, vy: 0 }; STG.queue = []; STG.dlg = null; STG.halves = []; STG.ox = 0; STG.held = false; STG.grace = 0; STG.quake = STG.slowT = STG.lockT = STG.thrust = 0; STG.dlgMid = false; STG.trail = []; STG.floats = []; enter(i, retry);
 };
 STG.editObs = (S) => { try { STG.editObs0(S); } catch (e) { console.error('map edit skipped', e); } };
 STG.editObs0 = (S) => { if (STG.fuse && STG.extra && STG.extra[S.id]) STG.extra[S.id](S); S.obs.forEach((b, j) => { b._j = j; }); const e = STG.fuse && STG.edit && STG.edit.ob[S.id]; if (!e) return;
@@ -2224,7 +2224,7 @@ STG.drawDialog = (c) => {
   const d = STG.dlg; if (!d || E.G.phase !== 'play') return; const mob = STG.fuse && E.MOBILE; let vw = E.VW, fs = E.SHORT ? 18 : mob ? 20 : 24, w = Math.min(vw - 24, E.MOBILE ? 420 : 640), x = Math.round(Math.min(E.MOBILE || !d.npc ? (vw - w) / 2 : vw * 0.56 - w / 2, E.SHORT ? vw - 120 - w : 1e4)), y0 = STG.fuse ? -1 : (E.G.hudBottom || E.CH_TOP) + 8, a = Math.min(1, d.t * 8, (d.life - d.t) * 8 + 0.15);
   c.save(); c.globalAlpha = a; c.font = `${fs}px ${E.PIX}`; const lh = Math.round(fs * 1.4), nm = E.SHORT || STG.fuse ? 0 : 24, T = d.raw ? d.text : _t(d.text); let mw = w - 32, L = wrap(c, T, mw);
   for (let q = mw; L.length > 1 && q > mw * 0.55 && c.measureText(L[L.length - 1]).width < q * 0.45;) { q -= 12; const l = wrap(c, T, q); if (l.length > L.length) break; L = l; }   // no lone word or full stop on the last line
-  const h = L.length * lh + 18 + nm; if (y0 < 0) y0 = (mob || E.SHORT) && E.VOL_BOT ? E.VOL_BOT - h - 4 : E.CH_BOT - h - 10; const low = STG.fuse;
+  const h = L.length * lh + 18 + nm; if (y0 < 0) y0 = STG.dlgMid ? (() => { let m = Math.round((E.CH_TOP + E.CH_BOT) / 2 - h / 2); const py = STG.P ? STG.P.y : -1e4, pad = 46; if (py > m - pad && py < m + h + pad) m = py - pad - h > E.CH_TOP + 70 ? Math.round(py - pad - h) : Math.round(py + pad); return m; })() : (mob || E.SHORT) && E.VOL_BOT ? E.VOL_BOT - h - 4 : E.CH_BOT - h - 10; const low = STG.fuse;
   const nid = d.id, nf = d.t < d.life * 0.8 ? 2 + Math.floor(d.t * 4) % 2 : d.t % 1.6 > 1.45 ? 1 : 0, art = nid && img('npc/' + nid);
   if (art || (d.npc && d.npc.draw)) { const nx = x + w - 56, z = E.SHORT ? 0.7 : mob ? 0.75 : E.MOBILE ? 1 : 1.25, ny = (low ? y0 - 14 : y0 + h + 12 + 52 * z) + Math.sin(E.G.t * 3) * 4; c.save(); if (mob) c.globalAlpha *= 0.75; c.translate(nx, ny); c.scale(z, z); if (!spr(c, 'npc/' + nid, 4, nf, 0, 62, 124, { foot: true }) && d.npc) d.npc.draw(c, E.G.t); c.restore(); c.fillStyle = '#22304a'; c.beginPath(); if (low) { c.moveTo(nx - 12, y0 + 1); c.lineTo(nx + 8, y0 + 1); c.lineTo(nx - 2, y0 - 12); } else { c.moveTo(nx - 12, y0 + h - 1); c.lineTo(nx + 8, y0 + h - 1); c.lineTo(nx - 2, y0 + h + 12); } c.fill(); }
   if (mob) E.roundRect(x, y0, w, h, 10, 'rgba(255,250,240,0.62)', 'rgba(34,48,74,0.5)');   // Niq 2026-12-15: phones: smaller words on a see-through card, so the lower band shows through
@@ -2412,9 +2412,11 @@ const GOX = {
       S.sfx('coin'); S.tone(880, 0.12, 'square', 0.05); S.tone(1320, 0.18, 'square', 0.04); S.buzz(30); } },
   update(S, dt) { const D = S.data, G = S.G, P = S.P;
     if (!D.told) { D.told = true; D.later = STG.queue.filter(x => !/提款门要关了/.test(x.text)); STG.queue.length = 0;   // the warning first; the history line waits for the collapse
-      S.say('举牌讨钱的用户', '门头沟要倒了！快把资金转进硬件钱包自托管！'); STG.dlg = STG.queue.shift(); }
+      S.say('举牌讨钱的用户', '门头沟要倒了！快把资金转进硬件钱包自托管！'); STG.dlg = D.warn = STG.queue.shift(); }
     if (!D.got && !D.miss) { const x = S.xq(D.pq), l = S.ln(D.pq), y = (l.y0 + l.y1) / 2;   // generous: anywhere near it in the lane
-      if (Math.abs(x - P.x) < 46 * z(S) && Math.abs(y - P.y) < Math.max(70 * z(S), (l.y1 - l.y0) * 0.32)) GOX.grab(S); else if (x < P.x - 60) D.miss = true; }
+      const aim = x < S.W - 10 && x > P.x - 60; STG.dlgMid = aim;   // Niq 2026-12-18: once the wallet is on screen, bullet time (you can still fly) and the warning sits mid-screen
+      if (aim) { STG.slowT = Math.max(STG.slowT || 0, 0.05); if (D.warn) { if (STG.dlg !== D.warn) { STG.dlg = D.warn; } D.warn.t = Math.min(D.warn.t, D.warn.life - 0.6); } }
+      if (Math.abs(x - P.x) < 46 * z(S) && Math.abs(y - P.y) < Math.max(70 * z(S), (l.y1 - l.y0) * 0.32)) GOX.grab(S); else if (x < P.x - 60) D.miss = true; } else STG.dlgMid = false;
     const h = G.hw; if (h && !h.out) { h.until = G.t + Math.max(0, D.q1 - S.q); G.inv = Math.max(G.inv || 0, 0.15); if (S.q >= D.q1) { h.out = G.t; h.until = G.t; } }
     if (!D.wiped && S.q >= D.q0) { D.wiped = true; if (D.later && D.later.length) { STG.queue.length = 0; STG.queue.push(...D.later); STG.dlg = STG.queue.shift(); } S.G.shake = 0.6; STG.quake = Math.max(STG.quake || 0, 0.8); S.tone(55, 0.8, 'sawtooth', 0.09);
       if (!(h && !h.out) && !S.CONFIG.infiniteHearts) { G.inv = 0; G.safe = false; G.rekts = (G.rekts || 0) + Math.max(0, G.hearts - 1); G.hearts = 1; S.hit('被交易所清零'); } }
