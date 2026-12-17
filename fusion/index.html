@@ -482,10 +482,8 @@ const EN = {
   '长按保存图片': 'Press and hold to save',
   '右键保存图片': 'Right-click to save',
   '历史继续往前，你的喷气背包先歇了。': 'History kept going. Your jetpack didn\'t.',
-  'Mt.Gox 倒了，你放在交易所的爱心一颗不剩。': 'Mt. Gox went under, and every heart you kept there went with it.',
-  '死因：被交易所清零 · 下次记得把资产转进硬件钱包': 'Cause of death: wiped out by the exchange · next time, move your assets to a hardware wallet',
-  '门头沟要倒了！快拿硬件钱包，把爱心转进去！': 'Mt. Gox is going down! Grab the hardware wallet and move your hearts in!',
-  '自托管躲过了交易所爆雷：币在自己的硬件钱包里，Mt.Gox 倒了也拿不走。': 'Self-custody dodged the exchange blow-up: your coins sat in your own hardware wallet, so Mt. Gox could not take them.',
+  'Mt.Gox 倒了，你放在交易所的资金一颗不剩。': 'Mt. Gox went under, and every coin you kept there went with it.',
+  '门头沟要倒了！快把资金转进硬件钱包自托管！': 'Mt. Gox is going down! Move your funds into a hardware wallet. Self-custody!',
   '被交易所清零': 'Wiped out by the exchange',
   '拿到 OneKey Pro 2，爱心转进硬件钱包': 'Got a OneKey Pro 2: hearts moved into the hardware wallet',
   '疯狂开关的提款门': 'Withdrawal doors gone mad',
@@ -2028,7 +2026,7 @@ function things(S, dt) {
       if (!b.past && dx < -b.w / 2 - R * 0.4) { b.past = true; if (!b.hit) E.sfx('gate'); if (b.pass) b.pass(b); } continue; }   // the door shuts behind you even if you scraped it (Niq 2026-12-15)
     b.y = l.y1 - c(b.f) * h + (b.dy || 0);
     if (b.solid) { const hw = b.w / 2 + R * 0.45, hh = b.h / 2 + R * 0.45, dy = P.y - b.y; if (Math.abs(P.x - b.x) < hw && Math.abs(dy) < hh) { const up = dy < 0, ny = up ? b.y - hh : b.y + hh;   // fusion (Niq 2026-12-15): a box you bump off, like the lane's lines
-      G.pL = E.Lof(ny); P.y = ny; G.vy = up ? -E.CONFIG.flap * 0.6 * E.PHYS : 160 * E.PHYS; if (!(b.bump > S.age)) { b.bump = S.age + 0.6; S.hit(b.why); } } continue; }
+      G.pL = E.Lof(ny); P.y = ny; G.vy = up ? -E.CONFIG.flap * 0.6 * E.PHYS : 160 * E.PHYS; if (!(b.bump > S.age)) { b.bump = S.age + 0.6; if (b.tut) { G.flash = 0.35; G.shake = Math.max(G.shake || 0, 0.35); S.buzz(40); S.sfx('hurt'); } else S.hit(b.why); } } continue; }   // the tutorial's boxes (Niq 2026-12-17): a red flash and a shake, no heart lost
     if (b.got || (!b.why && !b.get)) continue;
     const d = Math.hypot(b.x - P.x, b.y - P.y); if (b.why && !b.hit && !b.near && d < b.r * 0.72 + R * 1.5 && b.x < P.x) { b.near = true; graze(P, G); } if (b.why ? d < b.r * 0.72 + R * 0.5 && !b.hit : d < b.r + R * 0.75) { if (b.why) { b.hit = true; S.hit(b.why); } else { b.got = true; b.gone = !b.stay; b.get(b); } }
   }
@@ -2368,7 +2366,7 @@ const wick = (S, q, c, why = '插针', g = 0.33) => STG.fuse ? null : S.gate({ q
 
 // 2009: every tap leaves a block behind, and the blocks make a chain. Nothing can hurt yet
 STG.reg('genesis', {
-  init(S) { S.data.ch = []; S.data.n = S.G.flaps || 0; for (const [q, f] of [[4.6, 0.88], [6.1, 0.1], [7.6, 0.9]]) S.put({ q: S.L(q), f, solid: STG.fuse, why: STG.fuse ? '挡路的论坛帖' : undefined, w: 78 * z(S) * 1.55, h: 78 * z(S), draw: (c, x, y, b) => { const h = 78 * z(S); if (S.spr(c, 'genesis/post', 1, 0, x, y, h)) { for (let i = 0; i < 3; i++) px(c, '#b9ab8f', x - h * 0.5, y - h * 0.08 + i * h * 0.15, h * (0.95 - i * 0.2 - b.f * 0.1), 4); } } }); },
+  init(S) { S.data.ch = []; S.data.n = S.G.flaps || 0; for (const [q, f] of [[4.6, 0.88], [6.1, 0.1], [7.6, 0.9]]) S.put({ q: S.L(q), f, solid: STG.fuse, tut: STG.fuse, why: STG.fuse ? '挡路的论坛帖' : undefined, w: 78 * z(S) * 1.55, h: 78 * z(S), draw: (c, x, y, b) => { const h = 78 * z(S); if (S.spr(c, 'genesis/post', 1, 0, x, y, h)) { for (let i = 0; i < 3; i++) px(c, '#b9ab8f', x - h * 0.5, y - h * 0.08 + i * h * 0.15, h * (0.95 - i * 0.2 - b.f * 0.1), 4); } } }); },
   update(S) { const D = S.data, n = S.G.flaps || 0; if (n > D.n || (!D.ch.length && S.q > 0.3)) { const l = S.ln(S.q), last = D.ch[D.ch.length - 1]; if (!last || S.q - last.q > 0.2) { D.ch.push({ q: S.q, f: (l.y1 - S.P.y) / (l.y1 - l.y0), t: S.age }); if (D.ch.length > 1) S.tone(500 + D.ch.length * 18, 0.06, 'triangle', 0.03); } } D.n = n; },
   draw(S, c) { const k = z(S); let a = null; for (const b of S.data.ch) { const x = S.xq(b.q) - 8, l = S.ln(b.q), y = l.y1 - b.f * (l.y1 - l.y0) + 26 * k; if (a && x > -80) { const B = Math.max(3, Math.round(3 * k)), n = Math.max(1, Math.round(Math.hypot(x - a[0], y - a[1]) / B)), P = (i) => [Math.round((a[0] + (x - a[0]) * i / n) / B) * B, Math.round((a[1] + (y - a[1]) * i / n) / B) * B]; c.fillStyle = '#17131f'; for (let i = 0; i <= n; i++) { const [px, py] = P(i); c.fillRect(px - B, py - B, B * 3, B * 3); } c.fillStyle = '#8f9bb3'; for (let i = 0; i <= n; i++) { if (i % 4 === 3) continue; const [px, py] = P(i); c.fillRect(px, py, B, B); } }   /* chain link: drawn on a pixel grid like the rest, not a smooth dashed line */ a = [x, y]; } for (const b of S.data.ch) { const x = S.xq(b.q) - 8, l = S.ln(b.q), y = l.y1 - b.f * (l.y1 - l.y0) + 26 * k; if (x > -60) S.spr(c, 'genesis/block', 4, S.age - b.t < 0.35 ? 1 : 0, x, y, (56 + Math.max(0, 0.2 - (S.age - b.t)) * 120) * k); } },
 });
@@ -2412,10 +2410,10 @@ const GOX = {
       S.sfx('coin'); S.tone(880, 0.12, 'square', 0.05); S.tone(1320, 0.18, 'square', 0.04); S.buzz(30); } },
   update(S, dt) { const D = S.data, G = S.G, P = S.P;
     if (!D.told) { D.told = true; D.later = STG.queue.filter(x => !/提款门要关了/.test(x.text)); STG.queue.length = 0;   // the warning first; the history line waits for the collapse
-      S.say('举牌讨钱的用户', '门头沟要倒了！快拿硬件钱包，把爱心转进去！'); STG.dlg = STG.queue.shift(); }
+      S.say('举牌讨钱的用户', '门头沟要倒了！快把资金转进硬件钱包自托管！'); STG.dlg = STG.queue.shift(); }
     if (!D.got && !D.miss) { const x = S.xq(D.pq), l = S.ln(D.pq), y = (l.y0 + l.y1) / 2;   // generous: anywhere near it in the lane
       if (Math.abs(x - P.x) < 46 * z(S) && Math.abs(y - P.y) < Math.max(70 * z(S), (l.y1 - l.y0) * 0.32)) GOX.grab(S); else if (x < P.x - 60) D.miss = true; }
-    const h = G.hw; if (h && !h.out) { h.until = G.t + Math.max(0, D.q1 - S.q); G.inv = Math.max(G.inv || 0, 0.15); if (S.q >= D.q1) { h.out = G.t; h.until = G.t; if (!D.saidOut) { D.saidOut = true; STG.queue.length = 0; S.say('OneKey Pro 2', '自托管躲过了交易所爆雷：币在自己的硬件钱包里，Mt.Gox 倒了也拿不走。'); STG.dlg = STG.queue.shift(); } } }
+    const h = G.hw; if (h && !h.out) { h.until = G.t + Math.max(0, D.q1 - S.q); G.inv = Math.max(G.inv || 0, 0.15); if (S.q >= D.q1) { h.out = G.t; h.until = G.t; } }
     if (!D.wiped && S.q >= D.q0) { D.wiped = true; if (D.later && D.later.length) { STG.queue.length = 0; STG.queue.push(...D.later); STG.dlg = STG.queue.shift(); } S.G.shake = 0.6; STG.quake = Math.max(STG.quake || 0, 0.8); S.tone(55, 0.8, 'sawtooth', 0.09);
       if (!(h && !h.out) && !S.CONFIG.infiniteHearts) { G.inv = 0; G.safe = false; G.rekts = (G.rekts || 0) + Math.max(0, G.hearts - 1); G.hearts = 1; S.hit('被交易所清零'); } }
   },
@@ -2524,7 +2522,7 @@ STG.hw = (() => {
         c.globalAlpha = Math.max(0, 1 - e * 1.15); c.fillStyle = col; c.fillRect(Math.round(ox + dx + Math.cos(a) * v), Math.round(oy + dy + Math.sin(a) * v + e * e * 120 * k), us, us); } }
       c.globalAlpha = 1; for (let i = 0; i < n; i++) { const ts = 0.06 + i * Math.min(0.07, 0.3 / Math.max(1, n)), w = (q * GONE - ts) / 0.45; if (w <= 0 || w >= 1) continue; const e = eo(w), [hx, hy] = arc([ox, oy], hpos(S, i), e, 50 * k); heart(c, S, i, hx, hy, 0.7 + e * 0.3 + (w > 0.85 ? (1 - w) * 2 : 0), 1); }
     }
-    if (t > 0.25 && t < 4.8) {   // the banner: a dark strip with green pixel edges slides in from the left, out to the right
+    if (false) {   // the banner (Niq 2026-12-17: no text on the get): a dark strip with green pixel edges slides in from the left, out to the right
       const fs = 32, e = eo((t - 0.25) / 0.25), o = ei((t - 4.5) / 0.3); c.font = `${fs}px ${S.font}`; let size = c.measureText(BANNER).width > S.W - 40 ? 16 : fs; if (size !== fs && c.measureText(BANNER).width / 2 > S.W - 24) size = 12;
       const bh = size + 22, by = Math.round(Math.min(S.H - bh - 8, C[1] + sB * H / 2 + 24)), dx = Math.round((e - 1) * S.W + o * S.W);
       c.globalAlpha = 1; c.fillStyle = 'rgba(8,12,18,0.86)'; c.fillRect(dx, by, S.W, bh); c.fillStyle = '#44d62c'; c.fillRect(dx, by, S.W, 3); c.fillRect(dx, by + bh - 3, S.W, 3); c.fillStyle = '#1f7a12'; c.fillRect(dx, by + 3, S.W, 2);
@@ -3449,8 +3447,8 @@ function gameOver() {
   document.getElementById('overStats').innerHTML = statsHTML();
   { const ti = document.getElementById('overTitle'), sb = document.getElementById('overSub'), gox = FUSE && (G.lastHit || {}).why === '被交易所清零';   // Niq 2026-12-17: the Mt.Gox wipe says so
     if (ti.dataset.d == null) ti.dataset.d = ti.textContent;
-    ti.textContent = gox ? _t('Mt.Gox 倒了，你放在交易所的爱心一颗不剩。') : _t(ti.dataset.d);
-    if (gox) { sb.textContent = _t('死因：被交易所清零 · 下次记得把资产转进硬件钱包'); sb.hidden = false; } else sb.hidden = true; }
+    ti.textContent = gox ? _t('Mt.Gox 倒了，你放在交易所的资金一颗不剩。') : _t(ti.dataset.d);
+    sb.hidden = true; }
   showRekt(); emit('over', { cause: (G.lastHit || {}).why || '' });
   setTimeout(() => { G.cardAt = performance.now(); show('overOv'); }, 1100);
 }
